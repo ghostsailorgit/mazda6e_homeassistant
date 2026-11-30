@@ -193,7 +193,12 @@ class Mazda6eConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_CONTROL_PRIVATE_KEY: self._private_key,
         }
         if self.source == "reauth":
-            return self.async_update_reload_and_abort(self._get_reauth_entry(), data=data)
+            entry = self._get_reauth_entry()
+            if entry.update_listeners:
+                # The loaded entry's update listener sees the new login and
+                # reloads; HA no longer reloads entries that have one (2026.12).
+                return self.async_update_and_abort(entry, data=data)
+            return self.async_update_reload_and_abort(entry, data=data)
         return self.async_create_entry(title=self._email, data=data)
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
