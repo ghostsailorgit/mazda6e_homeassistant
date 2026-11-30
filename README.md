@@ -364,7 +364,8 @@ Logging in here logs out the app or Home Assistant if they use the same account.
 - Entities unavailable with *Token refresh failed* in the log: Mazda's backend sometimes
   refuses to renew the login for a while. The integration keeps retrying for an hour
   and only then asks you to log in again. The log line shows the backend's code and
-  message.
+  message. If you have to log in again often, turn on **Store password** (entry's
+  ⋮ menu → *Reconfigure*): the integration then logs in again on its own.
 - Still stuck? [Open an issue](https://github.com/ghostsailorgit/mazda6e_homeassistant/issues/new/choose)
   with the diagnostics file attached — never post your password, PIN or tokens.
 
