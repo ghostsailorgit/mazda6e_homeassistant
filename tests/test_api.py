@@ -33,6 +33,7 @@ class FakeBackend:
         self.calls: list[str] = []
         self.login_needs_code = True
         self.login_ok = True
+        self.login_status = 200
         self.pub_keys: list[str] = []
 
     def app(self) -> web.Application:
@@ -49,6 +50,8 @@ class FakeBackend:
         if path.endswith("login/email-pass-in/v2"):
             assert body["email"] and body["password"] and body["pubKey"]
             self.pub_keys.append(body["pubKey"])
+            if self.login_status != 200:
+                return web.Response(status=self.login_status)
             if not self.login_ok:
                 return web.json_response({"success": False, "code": "COMMON_1_1_01_001"})
             self.valid_token = "t1"
@@ -194,6 +197,39 @@ def test_refused_refresh_logs_in_again():
 def test_relogin_needing_email_code_asks_user():
     _, private = generate_key_pair()
     backend = _dead_refresh_backend(login_needs_code=True)
+    stored = []
+
+    async def run(client):
+        with pytest.raises(api_mod.MazdaAuthError) as err:
+            await client.get_status("42")
+        assert not isinstance(err.value, api_mod.MazdaRefreshError)
+        # the unverified login does not replace the current tokens
+        assert (client.token, client.refresh_token) == ("t0", "dead")
+
+    asyncio.run(_with_client(backend, run, **_dead_refresh_kwargs(private, stored)))
+    assert stored == []
+
+
+def test_rejected_relogin_asks_user_and_does_not_retry():
+    _, private = generate_key_pair()
+    backend = _dead_refresh_backend(login_ok=False)
+
+    async def run(client):
+        for _ in range(3):
+            with pytest.raises(api_mod.MazdaAuthError) as err:
+                await client.get_status("42")
+        # first: the rejected login asks the user right away (no grace) ...
+        # later calls: plain refresh error, no further login attempt
+        assert isinstance(err.value, api_mod.MazdaRefreshError)
+        assert client.password is None
+
+    asyncio.run(_with_client(backend, run, **_dead_refresh_kwargs(private, [])))
+    assert len(backend.pub_keys) == 1
+
+
+def test_rejected_relogin_is_not_a_refresh_error():
+    _, private = generate_key_pair()
+    backend = _dead_refresh_backend(login_ok=False)
 
     async def run(client):
         with pytest.raises(api_mod.MazdaAuthError) as err:
@@ -203,13 +239,14 @@ def test_relogin_needing_email_code_asks_user():
     asyncio.run(_with_client(backend, run, **_dead_refresh_kwargs(private, [])))
 
 
-def test_failed_relogin_keeps_refresh_error():
+def test_relogin_server_error_keeps_refresh_error():
     _, private = generate_key_pair()
-    backend = _dead_refresh_backend(login_ok=False)
+    backend = _dead_refresh_backend(login_status=500)
 
     async def run(client):
         with pytest.raises(api_mod.MazdaRefreshError):
             await client.get_status("42")
+        assert client.password == "pw"  # tried again on the next refused refresh
 
     asyncio.run(_with_client(backend, run, **_dead_refresh_kwargs(private, [])))
 

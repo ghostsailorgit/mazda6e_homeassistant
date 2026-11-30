@@ -279,18 +279,30 @@ class Mazda6eClient:
 
         A refresh token can die for good (seen after an HTTP 500 on the refresh
         call). Only a new login helps then. The same key pair is reused so the
-        control key stays valid. If the new login fails, the original refresh
-        error is raised so the coordinator keeps its grace period.
+        control key stays valid.
+
+        If the backend rejects the login itself (e.g. the password was
+        changed), the user is asked right away and the password is not tried
+        again, so repeated failed logins cannot lock the account. Transient
+        errors (HTTP 5xx, network) raise the original refresh error, so the
+        coordinator keeps its grace period.
         """
         if not (self.email and self.password and self.private_key):
             raise error
         try:
             public_key = public_key_from_private(self.private_key)
-            needs_code = await self.login(self.email, self.password, public_key)
+            needs_code = await self.login(
+                self.email, self.password, public_key, store_unverified=False
+            )
+        except MazdaAuthError as err:
+            _LOGGER.warning("New login after refused refresh was rejected: %s", err)
+            self.password = None
+            raise MazdaAuthError(f"New login rejected: {err}", err.code) from err
         except MazdaError as err:
             _LOGGER.warning("New login after refused refresh failed: %s", err)
             raise error from err
         if needs_code:
+            self.password = None
             raise MazdaAuthError("New login needs an e-mail code")
         _LOGGER.warning("Refresh token was refused; logged in again with stored credentials")
 
@@ -306,8 +318,14 @@ class Mazda6eClient:
 
     # ----------------------------------------------------------------- login
 
-    async def login(self, email: str, password: str, public_key: str) -> bool:
-        """Log in. Returns True if the device must be verified via e-mail code."""
+    async def login(
+        self, email: str, password: str, public_key: str, *, store_unverified: bool = True
+    ) -> bool:
+        """Log in. Returns True if the device must be verified via e-mail code.
+
+        With ``store_unverified=False`` the tokens of a login that still needs
+        the e-mail code are not stored, so the current ones stay in place.
+        """
         data = await self._post(
             "cma-app-auth/api/login/email-pass-in/v2",
             {
@@ -321,10 +339,13 @@ class Mazda6eClient:
         if data.get("success") is not True:
             raise MazdaAuthError(f"Login rejected: {data.get('msg')}", data.get("code"))
         payload = data.get("data") or {}
+        needs_code = bool(payload.get("emailVerify"))
+        if needs_code and not store_unverified:
+            return True
         await self._store_tokens(payload)
         if payload.get("userId") is not None:
             self.user_id = str(payload["userId"])
-        return bool(payload.get("emailVerify"))
+        return needs_code
 
     async def request_device_code(self, email: str) -> None:
         """Ask the backend to e-mail a verification code for this device."""

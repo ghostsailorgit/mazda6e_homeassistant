@@ -9,6 +9,8 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    SOURCE_RECONFIGURE,
     ConfigEntry,
     ConfigEntryState,
     ConfigFlow,
@@ -51,6 +53,7 @@ from .const import (
     CONF_DEVICE_ID,
     CONF_REFRESH_TOKEN,
     CONF_REGION,
+    CONF_STORE_PASSWORD,
     CONF_STORE_PIN,
     CONF_TOKEN,
     DEFAULT_SCAN_INTERVAL,
@@ -95,6 +98,9 @@ def _user_schema(defaults: Mapping[str, Any]) -> vol.Schema:
                     translation_key=CONF_REGION,
                 )
             ),
+            vol.Required(
+                CONF_STORE_PASSWORD, default=defaults.get(CONF_STORE_PASSWORD, False)
+            ): BooleanSelector(),
         }
     )
 
@@ -112,24 +118,33 @@ class Mazda6eConfigFlow(ConfigFlow, domain=DOMAIN):
         self._private_key: str | None = None
         self._needs_verification = False
         self._password: str | None = None
+        self._store_password = False
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             self._email = user_input[CONF_EMAIL].strip()
             self._region = user_input[CONF_REGION]
-            if self.source != "reauth":
+            if self.source == SOURCE_RECONFIGURE:
+                await self.async_set_unique_id(self._email.lower())
+                self._abort_if_unique_id_mismatch()
+            elif self.source != SOURCE_REAUTH:
                 await self.async_set_unique_id(self._email.lower())
                 self._abort_if_unique_id_configured()
 
             self._password = user_input[CONF_PASSWORD]
+            self._store_password = user_input.get(CONF_STORE_PASSWORD, False)
             errors = await self._async_login(self._password)
             if not errors:
                 if self._needs_verification:
                     return await self.async_step_verify()
                 return await self._async_finish()
 
-        defaults = user_input or {CONF_EMAIL: self._email, CONF_REGION: self._region}
+        defaults = user_input or {
+            CONF_EMAIL: self._email,
+            CONF_REGION: self._region,
+            CONF_STORE_PASSWORD: self._store_password,
+        }
         return self.async_show_form(
             step_id="user", data_schema=_user_schema(defaults), errors=errors
         )
@@ -184,16 +199,21 @@ class Mazda6eConfigFlow(ConfigFlow, domain=DOMAIN):
         assert self._client is not None
         data = {
             CONF_EMAIL: self._email,
-            # kept for a new login when the backend kills the refresh token
-            CONF_PASSWORD: self._password,
             CONF_REGION: self._region,
             CONF_DEVICE_ID: self._device_id,
             CONF_TOKEN: self._client.token,
             CONF_REFRESH_TOKEN: self._client.refresh_token,
             CONF_CONTROL_PRIVATE_KEY: self._private_key,
         }
-        if self.source == "reauth":
-            entry = self._get_reauth_entry()
+        if self._store_password:
+            # Opt-in: allows a new login when the backend kills the refresh token.
+            data[CONF_PASSWORD] = self._password
+        if self.source in (SOURCE_REAUTH, SOURCE_RECONFIGURE):
+            entry = (
+                self._get_reauth_entry()
+                if self.source == SOURCE_REAUTH
+                else self._get_reconfigure_entry()
+            )
             if entry.update_listeners:
                 # The loaded entry's update listener sees the new login and
                 # reloads; HA no longer reloads entries that have one (2026.12).
@@ -205,6 +225,18 @@ class Mazda6eConfigFlow(ConfigFlow, domain=DOMAIN):
         self._email = entry_data.get(CONF_EMAIL, "")
         self._region = entry_data.get(CONF_REGION, REGION_EUROPE)
         self._device_id = entry_data.get(CONF_DEVICE_ID)
+        self._store_password = bool(entry_data.get(CONF_PASSWORD))
+        return await self.async_step_user()
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Log in again, e.g. to turn storing the password on or off."""
+        entry_data = self._get_reconfigure_entry().data
+        self._email = entry_data.get(CONF_EMAIL, "")
+        self._region = entry_data.get(CONF_REGION, REGION_EUROPE)
+        self._device_id = entry_data.get(CONF_DEVICE_ID)
+        self._store_password = bool(entry_data.get(CONF_PASSWORD))
         return await self.async_step_user()
 
     @staticmethod

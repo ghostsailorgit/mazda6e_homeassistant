@@ -7,7 +7,11 @@
         "data": {
           "email": "E-mail",
           "password": "Password",
-          "region": "Region"
+          "region": "Region",
+          "store_password": "Store password"
+        },
+        "data_description": {
+          "store_password": "Lets the integration log in again on its own when Mazda refuses to renew the login (otherwise it asks you after one hour). The password is then stored in Home Assistant."
         }
       },
       "verify": {
@@ -26,7 +30,9 @@
     },
     "abort": {
       "already_configured": "This account is already configured.",
-      "reauth_successful": "Re-authentication successful."
+      "reauth_successful": "Re-authentication successful.",
+      "reconfigure_successful": "Login updated.",
+      "unique_id_mismatch": "Please sign in with the same Mazda account."
     }
   },
   "options": {

@@ -44,12 +44,14 @@ restart Home Assistant.
 1. Enter email, password, and region (the same credentials as the app).
 2. Mazda sends a **confirmation code by email** — enter it.
 
-The password is stored in the config entry together with the tokens and the
-control key. Mazda's backend sometimes kills the refresh token (seen after an
-HTTP 500 on the refresh call at night); the integration then logs in again on its
-own instead of waiting for you. The new login reuses the device id, so Mazda does
-not ask for another e-mail code. If it does, Home Assistant asks you to log in.
-Entries created before the password was stored ask once for a login.
+Only the tokens and the control key are stored. If you tick **Store password**,
+the password is stored in the config entry too: Mazda's backend sometimes kills
+the refresh token (seen after an HTTP 500 on the refresh call at night), and the
+integration then logs in again on its own instead of asking you after an hour.
+The new login reuses the device id, so Mazda does not ask for another e-mail code.
+If it does, or if the password is rejected (e.g. changed in the app), Home
+Assistant asks you to log in right away and does not try the password again. You
+can turn the option on or off later under the entry's ⋮ menu → *Reconfigure*.
 Under *Configure* you can set the polling interval (default: 5 minutes).
 
 > Mazda only allows one active login per account: if Home Assistant logs in, the

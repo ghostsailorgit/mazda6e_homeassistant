@@ -7,7 +7,11 @@
         "data": {
           "email": "E-Mail",
           "password": "Passwort",
-          "region": "Region"
+          "region": "Region",
+          "store_password": "Passwort speichern"
+        },
+        "data_description": {
+          "store_password": "Damit meldet sich die Integration selbst neu an, wenn Mazda die Anmeldung nicht verlängert (sonst fragt sie nach einer Stunde nach). Das Passwort wird dann in Home Assistant gespeichert."
         }
       },
       "verify": {
@@ -26,7 +30,9 @@
     },
     "abort": {
       "already_configured": "Dieses Konto ist bereits eingerichtet.",
-      "reauth_successful": "Erneute Anmeldung erfolgreich."
+      "reauth_successful": "Erneute Anmeldung erfolgreich.",
+      "reconfigure_successful": "Anmeldung aktualisiert.",
+      "unique_id_mismatch": "Bitte mit demselben Mazda-Konto anmelden."
     }
   },
   "options": {

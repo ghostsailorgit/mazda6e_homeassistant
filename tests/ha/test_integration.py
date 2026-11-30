@@ -13,6 +13,7 @@ from custom_components.mazda6e.const import (
     CONF_DEVICE_ID,
     CONF_REFRESH_TOKEN,
     CONF_REGION,
+    CONF_STORE_PASSWORD,
     CONF_TOKEN,
     DOMAIN,
 )
@@ -59,7 +60,28 @@ async def test_config_flow_with_email_code(hass: HomeAssistant) -> None:
     entry = result["result"]
     assert entry.unique_id == "me@example.com"
     assert entry.data[CONF_DEVICE_ID]
-    assert entry.data[CONF_PASSWORD] == "pw"
+    assert CONF_PASSWORD not in entry.data  # opt-in only
+
+
+async def test_config_flow_stores_password_when_asked(hass: HomeAssistant) -> None:
+    with (
+        patch(f"{CLIENT}.login", AsyncMock(return_value=False)),
+        patch("custom_components.mazda6e.async_setup_entry", AsyncMock(return_value=True)),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_EMAIL: "a@b.c",
+                CONF_PASSWORD: "pw",
+                CONF_REGION: "europe",
+                CONF_STORE_PASSWORD: True,
+            },
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].data[CONF_PASSWORD] == "pw"
 
 
 async def test_config_flow_invalid_auth(hass: HomeAssistant) -> None:
@@ -110,7 +132,7 @@ async def test_setup_creates_entities(hass: HomeAssistant) -> None:
     assert hass.states.get("binary_sensor.mazda_6e_charging").state == "on"
 
 
-async def test_entry_without_password_asks_for_login(hass: HomeAssistant) -> None:
+async def test_entry_without_password_needs_no_login(hass: HomeAssistant) -> None:
     entry = _entry(password=None)
     entry.add_to_hass(hass)
     with (
@@ -121,8 +143,71 @@ async def test_entry_without_password_asks_for_login(hass: HomeAssistant) -> Non
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     assert entry.state is config_entries.ConfigEntryState.LOADED
-    flows = hass.config_entries.flow.async_progress()
-    assert any(f["context"]["source"] == config_entries.SOURCE_REAUTH for f in flows)
+    assert not hass.config_entries.flow.async_progress()
+
+
+async def test_reconfigure_turns_on_stored_password(hass: HomeAssistant) -> None:
+    entry = _entry(password=None)
+    entry.add_to_hass(hass)
+    with (
+        patch(f"{CLIENT}.login", _fake_login),
+        patch("custom_components.mazda6e.async_setup_entry", AsyncMock(return_value=True)),
+    ):
+        result = await entry.start_reconfigure_flow(hass)
+        assert result["step_id"] == "user"
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_EMAIL: "a@b.c",
+                CONF_PASSWORD: "pw",
+                CONF_REGION: "europe",
+                CONF_STORE_PASSWORD: True,
+            },
+        )
+        await hass.async_block_till_done()
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_PASSWORD] == "pw"
+    assert entry.data[CONF_DEVICE_ID] == "dev"  # same device, no new e-mail code
+
+
+async def test_reconfigure_with_other_account_aborts(hass: HomeAssistant) -> None:
+    entry = _entry()
+    entry.add_to_hass(hass)
+    with patch(f"{CLIENT}.login", _fake_login):
+        result = await entry.start_reconfigure_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_EMAIL: "other@b.c", CONF_PASSWORD: "pw", CONF_REGION: "europe"},
+        )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unique_id_mismatch"
+    assert entry.data[CONF_TOKEN] == "t"
+
+
+async def test_reauth_can_turn_off_stored_password(hass: HomeAssistant) -> None:
+    entry = _entry()
+    entry.add_to_hass(hass)
+    with (
+        patch(f"{CLIENT}.login", _fake_login),
+        patch("custom_components.mazda6e.async_setup_entry", AsyncMock(return_value=True)),
+    ):
+        result = await entry.start_reauth_flow(hass)
+        # the checkbox shows what the entry has
+        schema = result["data_schema"].schema
+        key = next(k for k in schema if k == CONF_STORE_PASSWORD)
+        assert key.default() is True
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                CONF_EMAIL: "a@b.c",
+                CONF_PASSWORD: "pw",
+                CONF_REGION: "europe",
+                CONF_STORE_PASSWORD: False,
+            },
+        )
+        await hass.async_block_till_done()
+    assert result["reason"] == "reauth_successful"
+    assert CONF_PASSWORD not in entry.data
 
 
 async def test_expired_login_starts_reauth(hass: HomeAssistant) -> None:
