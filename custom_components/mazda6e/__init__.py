@@ -133,11 +133,26 @@ async def _async_migrate_weekly_plan(
             registry.async_remove(entity_id)
 
 
+def _new_login(entry: Mazda6eConfigEntry, client: Mazda6eClient) -> bool:
+    """True if the entry holds other credentials than the running client.
+
+    Rotated tokens are stored by the client itself and match; a reauth flow
+    writes tokens (and maybe a new control key) the client does not know.
+    """
+    data = entry.data
+    return (
+        data[CONF_TOKEN] != client.token
+        or data[CONF_REFRESH_TOKEN] != client.refresh_token
+        or data.get(CONF_CONTROL_PRIVATE_KEY) != client.private_key
+    )
+
+
 async def _async_entry_updated(hass: HomeAssistant, entry: Mazda6eConfigEntry) -> None:
     # Called for token updates too, so apply options in place instead of reloading.
     coordinator = entry.runtime_data
-    if _plan_titles(entry) != coordinator.plan_titles:
-        # A departure plan was added, removed or renamed: its entities change.
+    if _plan_titles(entry) != coordinator.plan_titles or _new_login(entry, coordinator.client):
+        # A departure plan was added, removed or renamed (its entities change),
+        # or a re-authentication stored a new login: reload.
         hass.config_entries.async_schedule_reload(entry.entry_id)
         return
     for preconditioner in coordinator.preconditioners.values():
