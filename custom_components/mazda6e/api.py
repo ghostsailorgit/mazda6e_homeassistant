@@ -406,6 +406,22 @@ class Mazda6eClient:
         pin: str | None = None,
         serial_type: str = "1",
     ) -> dict[str, Any]:
+        _, result = await self._signed_command_with_submit(
+            path, vehicle_id, params, needs_pin=needs_pin, pin=pin, serial_type=serial_type
+        )
+        return result
+
+    async def _signed_command_with_submit(
+        self,
+        path: str,
+        vehicle_id: str,
+        params: dict[str, Any],
+        *,
+        needs_pin: bool,
+        pin: str | None = None,
+        serial_type: str = "1",
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Send a signed command; return the backend's submit answer and the car's result."""
         if not self.private_key:
             raise MazdaAuthError("No control key registered, please log in again")
 
@@ -430,7 +446,8 @@ class Mazda6eClient:
             data = await self._request(path, payload)
             if not isinstance(data, dict) or not data.get("commandId"):
                 raise MazdaApiError("Command was not accepted")
-            return await self._wait_for_result(vehicle_id, str(data["commandId"]))
+            result = await self._wait_for_result(vehicle_id, str(data["commandId"]))
+            return data, result
 
     async def _wait_for_result(self, vehicle_id: str, command_id: str) -> dict[str, Any]:
         deadline = time.monotonic() + COMMAND_TIMEOUT
@@ -619,6 +636,30 @@ class Mazda6eClient:
         return next(
             (p for p in plans if isinstance(p, dict) and p.get("planType") == 0), None
         )
+
+    async def add_battery_preheat_plan(
+        self, vehicle_id: str, departure: str, plan_type: int = 0
+    ) -> dict[str, Any]:
+        """Create a battery preheating plan for ``departure`` (YYYYmmddHHMMSS).
+
+        The plan list cannot be read on every car, so this is the only way to
+        get a plan there. The car keeps one plan: a new one replaces the old
+        one, and it switches itself off after the departure (verified on a
+        CX-6e, 26.11.2026). Returns the backend's answer to the submit (no
+        planId) and the car's confirmation.
+        """
+        submit, result = await self._signed_command_with_submit(
+            "cma-app-car-control/api/heating-plans/add-plan",
+            vehicle_id,
+            {
+                "command": "COMMAND_HEATING_PLANS_ADD",
+                "endData": departure,
+                "planType": plan_type,
+            },
+            needs_pin=False,
+            serial_type=SERIAL_HEATING_PLAN,
+        )
+        return {"submit": submit, "result": result}
 
     async def set_battery_preheat(
         self, vehicle_id: str, plan: dict[str, Any], departure: str | None
