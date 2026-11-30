@@ -369,7 +369,9 @@ meldet App bzw. Home Assistant ab, wenn sie dasselbe Konto nutzen.
 - Entitäten nicht verfügbar und *Token refresh failed* im Log: Mazdas Server lehnt
   die Erneuerung der Anmeldung manchmal eine Zeit lang ab. Die Integration versucht es
   eine Stunde lang weiter und fragt erst dann nach einem neuen Login. Die Logzeile
-  zeigt Code und Meldung des Servers.
+  zeigt Code und Meldung des Servers. Musst du dich oft neu anmelden, schalte
+  **Passwort speichern** ein (⋮-Menü des Eintrags → *Neu konfigurieren*): Dann meldet
+  sich die Integration selbst neu an.
 - Kommst du nicht weiter? [Eröffne ein Issue](https://github.com/ghostsailorgit/mazda6e_homeassistant/issues/new/choose)
   mit der Diagnose-Datei – poste nie Passwort, PIN oder Tokens.
 
