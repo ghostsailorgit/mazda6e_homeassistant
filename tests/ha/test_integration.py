@@ -170,7 +170,7 @@ async def test_token_update_does_not_reload(hass: HomeAssistant) -> None:
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         coordinator = entry.runtime_data
-        coordinator.client._on_token_update("t2", "r2")
+        await coordinator.client._store_tokens({"token": "t2", "refreshToken": "r2"})
         await hass.async_block_till_done()
         assert entry.data[CONF_TOKEN] == "t2"
         assert entry.runtime_data is coordinator
@@ -178,3 +178,63 @@ async def test_token_update_does_not_reload(hass: HomeAssistant) -> None:
         hass.config_entries.async_update_entry(entry, options={CONF_SCAN_INTERVAL: 10})
         await hass.async_block_till_done()
         assert coordinator.update_interval.total_seconds() == 600
+
+
+async def _fake_login(self, email: str, password: str, public_key: str) -> bool:
+    self.token, self.refresh_token = "t-new", "r-new"
+    return False  # known device, no e-mail code
+
+
+async def _reauth(hass: HomeAssistant, entry: MockConfigEntry) -> dict:
+    with patch(f"{CLIENT}.login", _fake_login):
+        result = await entry.start_reauth_flow(hass)
+        assert result["step_id"] == "user"
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_EMAIL: "a@b.c", CONF_PASSWORD: "pw", CONF_REGION: "europe"},
+        )
+        await hass.async_block_till_done()
+    return result
+
+
+async def test_reauth_of_loaded_entry_reloads_via_listener(hass: HomeAssistant, caplog) -> None:
+    entry = _entry()
+    entry.add_to_hass(hass)
+    with (
+        patch(f"{CLIENT}.get_vehicles", AsyncMock(return_value=[VEHICLE])),
+        patch(f"{CLIENT}.get_status", AsyncMock(return_value=STATUS)),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        old = entry.runtime_data
+        result = await _reauth(hass, entry)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    # reloaded with the new login
+    assert entry.runtime_data is not old
+    assert entry.runtime_data.client.token == "t-new"
+    assert entry.data[CONF_TOKEN] == "t-new"
+    # HA 2026.12 drops the reload of entries with an update listener
+    assert "should use it for scheduling a reload" not in caplog.text
+
+
+async def test_reauth_after_failed_setup_loads_entry(hass: HomeAssistant, caplog) -> None:
+    entry = _entry()
+    entry.add_to_hass(hass)
+    with patch(f"{CLIENT}.get_vehicles", AsyncMock(side_effect=MazdaAuthError("expired"))):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state is config_entries.ConfigEntryState.SETUP_ERROR
+
+    with (
+        patch(f"{CLIENT}.get_vehicles", AsyncMock(return_value=[VEHICLE])),
+        patch(f"{CLIENT}.get_status", AsyncMock(return_value=STATUS)),
+    ):
+        result = await _reauth(hass, entry)
+
+    assert result["reason"] == "reauth_successful"
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    assert entry.runtime_data.client.token == "t-new"
+    assert "should use it for scheduling a reload" not in caplog.text
