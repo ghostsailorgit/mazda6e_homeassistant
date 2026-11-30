@@ -578,7 +578,7 @@
     },
     "add_battery_preheat_plan": {
       "name": "Add battery preheat plan (diagnostics)",
-      "description": "Creates a battery preheating plan on the car for the given departure (at least 20 minutes ahead) and returns the backend's answer and the plan list. Unverified: each call may add another plan; delete extra plans in the Mazda app. Admins only.",
+      "description": "Creates a battery preheating plan on the car for the given departure (at least 20 minutes ahead) and returns the backend's answer and the plan list. The car keeps one plan: a new one replaces the old one, and it switches itself off after the departure. Admins only.",
       "fields": {
         "device_id": {
           "name": "Car",
@@ -590,7 +590,7 @@
         },
         "plan_type": {
           "name": "Plan type",
-          "description": "0 or 1; which one the car expects is not known yet."
+          "description": "0 = battery preheating (verified on the car); 1 is not known yet."
         }
       }
     }

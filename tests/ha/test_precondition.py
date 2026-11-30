@@ -12,7 +12,7 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_EMAIL
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -371,6 +371,39 @@ async def test_service_stop_and_without_device(hass: HomeAssistant, client) -> N
     await _setup(hass)
     await hass.services.async_call(DOMAIN, "stop_preconditioning", {}, blocking=True)
     client["set_climate"].assert_awaited_once_with("42", False, 21.0)
+
+
+async def test_service_add_battery_preheat_plan(hass: HomeAssistant, client, freezer) -> None:
+    freezer.move_to(_local(2026, 11, 27, 6, 0))
+    await _setup(hass)
+    submit = {"commandId": "cmd-1"}
+    add = AsyncMock(return_value={"submit": submit, "result": {"resultCode": 0}})
+    plans = AsyncMock(side_effect=MazdaCommandError("Operation Failed", "COMMON_1_1_01_001"))
+    with patch(f"{CLIENT}.add_battery_preheat_plan", add), patch(f"{CLIENT}.get_heating_plans_raw", plans):
+        # naive time = HA's local time zone
+        response = await hass.services.async_call(
+            DOMAIN,
+            "add_battery_preheat_plan",
+            {"departure": "2026-11-27 07:30:00"},
+            blocking=True,
+            return_response=True,
+        )
+        assert response["success"] is True
+        assert response["submit"] == submit
+        assert response["plans"]["code"] == "COMMON_1_1_01_001"
+        add.assert_awaited_once_with("42", "20261127073000", 0)
+
+        # less than 20 minutes ahead is refused before anything is sent
+        add.reset_mock()
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(
+                DOMAIN,
+                "add_battery_preheat_plan",
+                {"departure": "2026-11-27 06:15:00"},
+                blocking=True,
+                return_response=True,
+            )
+        add.assert_not_awaited()
 
 
 async def test_schedule_skipped_when_forecast_not_cold_enough(hass: HomeAssistant, client, freezer) -> None:

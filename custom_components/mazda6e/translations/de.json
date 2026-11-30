@@ -578,7 +578,7 @@
     },
     "add_battery_preheat_plan": {
       "name": "Akku-Vorheizplan anlegen (Diagnose)",
-      "description": "Legt im Auto einen Plan zum Vorheizen des Akkus für die angegebene Abfahrt an (mindestens 20 Minuten voraus) und gibt die Antwort des Servers und die Plan-Liste zurück. Unbestätigt: Jeder Aufruf kann einen weiteren Plan anlegen; überzählige Pläne in der Mazda-App löschen. Nur für Admins.",
+      "description": "Legt im Auto einen Plan zum Vorheizen des Akkus für die angegebene Abfahrt an (mindestens 20 Minuten voraus) und gibt die Antwort des Servers und die Plan-Liste zurück. Das Auto kennt nur einen Plan: Ein neuer ersetzt den alten, nach der Abfahrt schaltet er sich selbst aus. Nur für Admins.",
       "fields": {
         "device_id": {
           "name": "Auto",
@@ -590,7 +590,7 @@
         },
         "plan_type": {
           "name": "Plantyp",
-          "description": "0 oder 1; welcher Wert passt, ist noch unbekannt."
+          "description": "0 = Akku vorheizen (am Auto bestätigt); 1 ist noch unbekannt."
         }
       }
     }
