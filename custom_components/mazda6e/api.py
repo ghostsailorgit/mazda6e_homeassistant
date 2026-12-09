@@ -739,8 +739,13 @@ class Mazda6eClient:
         *,
         start: str,
         end: str,
+        end_enabled: bool | None = None,
     ) -> dict[str, Any]:
-        """Change the times of the car's charging schedule. start/end as "HHMM".
+        """Change the car's charging schedule. start/end as "HHMM".
+
+        ``end_enabled`` is the app's "end at time" setting (endSwitch): True
+        stops charging at ``end``, False charges until full (the charge
+        limit). None keeps what the car reported.
 
         The car reports plans without a time zone, so the local one is sent
         unless the plan carries its own. Switching the plan on or off is
@@ -758,7 +763,9 @@ class Mazda6eClient:
                 "planType": plan.get("planType", 1),
                 "startTime": start,
                 "endTime": end,
-                "endSwitch": plan.get("endSwitch", 1),
+                "endSwitch": (
+                    plan.get("endSwitch", 1) if end_enabled is None else 1 if end_enabled else 0
+                ),
                 "timeFormat": plan.get("timeFormat", 1),
                 "timeZone": plan.get("timeZone") or local_gmt_offset(),
             },

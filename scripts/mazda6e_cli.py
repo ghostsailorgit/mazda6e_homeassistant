@@ -23,6 +23,8 @@ Commands (the car must confirm them, like in the app):
                                    (or uses the one saved with login --save-pin / save-pin)
     climate on TEMP | climate off
     charge-plan add HHMM HHMM | modify ID HHMM HHMM | delete ID | enable ID | disable ID
+                                   --until-full: ignore the end time, charge to the limit;
+                                   modify --end-at-time: stop at the end time again
 
 Exploring commands of the app:
     windows                        asks the car for a fresh status (~30 s) and
@@ -115,10 +117,14 @@ def _parser() -> argparse.ArgumentParser:
     add = charge.add_parser("add")
     add.add_argument("start", help="HHMM")
     add.add_argument("end", help="HHMM")
+    add.add_argument("--until-full", action="store_true", help="ignore the end time, charge to the limit")
     modify = charge.add_parser("modify")
     modify.add_argument("plan_id")
     modify.add_argument("start", help="HHMM")
     modify.add_argument("end", help="HHMM")
+    end_mode = modify.add_mutually_exclusive_group()
+    end_mode.add_argument("--until-full", action="store_true", help="ignore the end time, charge to the limit")
+    end_mode.add_argument("--end-at-time", action="store_true", help="stop charging at the end time")
     for name in ("delete", "enable", "disable"):
         charge.add_parser(name).add_argument("plan_id")
     return parser
@@ -207,14 +213,20 @@ async def _run_command(client: Any, vehicle: Any, args: argparse.Namespace) -> A
         return await client.set_climate(vid, args.state == "on", args.temperature)
     if command == "charge-plan":
         if args.action == "add":
-            return await client.add_charge_plan(vid, start=args.start, end=args.end)
+            return await client.add_charge_plan(
+                vid, start=args.start, end=args.end, end_enabled=not args.until_full
+            )
         if args.action == "modify":
             status = await client.get_status_raw(vid)
             plans = (status.get("charge") or {}).get("chargePlanList") or []
             plan = next((p for p in plans if str(p.get("planId")) == args.plan_id), None)
             if plan is None:
                 raise SystemExit(f"The car reports no charging plan {args.plan_id}")
-            return await client.set_charge_plan(vid, plan, start=args.start, end=args.end)
+            # neither flag: keep the car's setting
+            end_enabled = False if args.until_full else True if args.end_at_time else None
+            return await client.set_charge_plan(
+                vid, plan, start=args.start, end=args.end, end_enabled=end_enabled
+            )
         if args.action == "delete":
             return await client.delete_charge_plan(vid, args.plan_id)
         return await client.set_charge_plan_enabled(vid, args.plan_id, args.action == "enable")

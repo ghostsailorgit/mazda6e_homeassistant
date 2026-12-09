@@ -165,6 +165,7 @@ car's codes (`functions`).
 | Cover **Windows ventilation**, **Tailgate** | open/close | stored PIN required |
 | Switch + time **Battery preheating (car plan)** | the preheat plan also shown in the app | – |
 | Switch + start/end **Charging schedule (car plan)** | the charging plan from the app (only if one exists) | – |
+| Switch **End charging at end time** | the plan's "end at time" setting: on stops charging at the end time, off charges until full (charge limit). The car switches it off when the schedule is switched off and on again | – |
 
 Windows and the tailgate don't prompt for a PIN in Home Assistant (covers can't do
 that) — they only work with a stored control PIN, otherwise you get an error.
@@ -349,7 +350,7 @@ Logging in here logs out the app or Home Assistant if they use the same account.
 | `windows` | asks the car for a fresh status and prints open state and opening degree per window |
 | `raw CONTROL [JSON] [--no-pin]` | signed remote command, e.g. `raw windows '{"command": "window", "open": false}'` — for finding out parameters; the car really executes it |
 | `climate on 21` / `climate off` | climate control |
-| `charge-plan add 2300 0600` | creates a charging schedule; `modify ID HHMM HHMM`, `enable ID`, `disable ID`, `delete ID` change it |
+| `charge-plan add 2300 0600` | creates a charging schedule; `modify ID HHMM HHMM`, `enable ID`, `disable ID`, `delete ID` change it; `--until-full` (add/modify) charges until full instead of stopping at the end time, `modify … --end-at-time` switches back |
 
 ## Troubleshooting
 
