@@ -168,6 +168,7 @@ Autos (`functions`).
 | Abdeckung **Fenster lüften**, **Heckklappe** | öffnen/schließen | gespeicherte PIN nötig |
 | Schalter + Uhrzeit **Akku vorheizen (Plan im Auto)** | der Vorheizplan, den auch die App zeigt | – |
 | Schalter + Start/Ende **Ladezeitplan (Plan im Auto)** | der Ladeplan aus der App (nur wenn einer existiert) | – |
+| Schalter **Laden zur Endzeit beenden** | die Einstellung „Ende zur Uhrzeit“ des Ladeplans: an beendet das Laden zur Endzeit, aus lädt bis voll (Ladelimit). Das Auto schaltet sie aus, wenn der Ladeplan aus- und wieder eingeschaltet wird | – |
 
 Fenster und Heckklappe fragen in Home Assistant keine PIN ab (Abdeckungen können das
 nicht) – sie funktionieren nur mit gespeicherter Steuer-PIN, sonst kommt eine
@@ -353,7 +354,7 @@ meldet App bzw. Home Assistant ab, wenn sie dasselbe Konto nutzen.
 | `windows` | fordert einen frischen Status vom Auto an und zeigt Offen-Zustand und Öffnungsgrad je Fenster |
 | `raw CONTROL [JSON] [--no-pin]` | signierter Fernbefehl, z. B. `raw windows '{"command": "window", "open": false}'` – um Parameter herauszufinden; das Auto führt ihn wirklich aus |
 | `climate on 21` / `climate off` | Klimatisierung |
-| `charge-plan add 2300 0600` | legt einen Ladezeitplan an; `modify ID HHMM HHMM`, `enable ID`, `disable ID`, `delete ID` ändern ihn |
+| `charge-plan add 2300 0600` | legt einen Ladezeitplan an; `modify ID HHMM HHMM`, `enable ID`, `disable ID`, `delete ID` ändern ihn; `--until-full` (add/modify) lädt bis voll statt zur Endzeit zu stoppen, `modify … --end-at-time` schaltet zurück |
 
 ## Fehlersuche
 

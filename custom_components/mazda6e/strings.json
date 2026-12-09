@@ -381,6 +381,9 @@
       "charge_schedule": {
         "name": "Charging schedule (car plan)"
       },
+      "charge_schedule_end_time": {
+        "name": "End charging at end time"
+      },
       "precondition_schedule": {
         "name": "Pre-conditioning departure plans"
       },

@@ -608,7 +608,7 @@ def test_add_battery_preheat_plan(control):
 
 def test_charge_plan(control):
     public, private = control
-    backend = FakeControlBackend(public, [0, 0])
+    backend = FakeControlBackend(public, [0, 0, 0, 0])
     plan = {"planId": 5, "planType": 1, "timeFormat": 1, "timeZone": "GMT+02:00"}
     # what the car actually reports: no time zone or time format
     reported = {"planId": 6, "planType": 1, "isValid": 1, "startTime": "0100", "endSwitch": 1}
@@ -616,20 +616,23 @@ def test_charge_plan(control):
     async def run(client):
         await client.set_charge_plan("42", plan, start="2230", end="0600")
         await client.set_charge_plan("42", reported, start="0230", end="0615")
+        await client.set_charge_plan("42", reported, start="0230", end="0615", end_enabled=False)
+        await client.set_charge_plan("42", {**reported, "endSwitch": 0}, start="0230", end="0615", end_enabled=True)
         with pytest.raises(ValueError):
             await client.set_charge_plan("42", plan, start="22:30", end="0600")
         with pytest.raises(ValueError):
             await client.set_charge_plan("42", {"timeZone": "GMT+02:00"}, start="2230", end="0600")
 
     _run_control(backend, private, run)
-    first, second = backend.commands
-    assert backend.command_paths == ["charge/modify-plan", "charge/modify-plan"]
+    first, second, until_full, at_end = backend.commands
+    assert backend.command_paths == ["charge/modify-plan"] * 4
     assert (first["startTime"], first["endTime"], first["endSwitch"], first["timeZone"]) == (
         "2230", "0600", 1, "GMT+02:00"
     )
     assert second["planId"] == "6"
     assert second["timeZone"] == api_mod.local_gmt_offset()
-    assert backend.serial_types == ["2", "2"]
+    assert (second["endSwitch"], until_full["endSwitch"], at_end["endSwitch"]) == (1, 0, 1)
+    assert backend.serial_types == ["2"] * 4
 
 
 def test_charge_plan_lifecycle(control):

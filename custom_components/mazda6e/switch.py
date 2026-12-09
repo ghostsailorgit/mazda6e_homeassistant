@@ -54,6 +54,9 @@ BATTERY_PREHEAT = SwitchEntityDescription(
 CHARGE_SCHEDULE = SwitchEntityDescription(
     key="charge_schedule", translation_key="charge_schedule", icon="mdi:calendar-clock"
 )
+CHARGE_SCHEDULE_END = SwitchEntityDescription(
+    key="charge_schedule_end_time", translation_key="charge_schedule_end_time", icon="mdi:clock-end"
+)
 
 # setting -> description of the pre-conditioning plan switches
 PLAN_SWITCHES: dict[str, SwitchEntityDescription] = {
@@ -96,6 +99,7 @@ async def async_setup_entry(
             entities.append(Mazda6eBatteryPreheatSwitch(coordinator, vid, BATTERY_PREHEAT))
         if data.status.charge_plan is not None:
             entities.append(Mazda6eChargeScheduleSwitch(coordinator, vid, CHARGE_SCHEDULE))
+            entities.append(Mazda6eChargeScheduleEndSwitch(coordinator, vid, CHARGE_SCHEDULE_END))
     async_add_entities(entities)
 
     def plan(vid: str, preconditioner: Preconditioner) -> list[SwitchEntity]:
@@ -205,6 +209,42 @@ class Mazda6eChargeScheduleSwitch(Mazda6eControlEntity, SwitchEntity):
             {},
         )
         plan["isValid"] = 1 if on else 0
+        self.async_write_ha_state()
+
+
+class Mazda6eChargeScheduleEndSwitch(Mazda6eControlEntity, SwitchEntity):
+    """Charging schedule: stop at the end time (on) or charge until full (off).
+
+    The app calls this "end at time"; the backend field is endSwitch. The car
+    sets it back to "until full" when the schedule is switched off and on.
+    """
+
+    @property
+    def is_on(self) -> bool | None:
+        plan = self.status.charge_plan
+        if plan is None or plan.get("endSwitch") is None:
+            return None
+        return plan["endSwitch"] == 1
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._async_set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._async_set(False)
+
+    async def _async_set(self, on: bool) -> None:
+        plan = self.status.charge_plan
+        await self._async_command(
+            self.coordinator.client.set_charge_plan(
+                self._vehicle_id,
+                plan,
+                start=str(plan.get("startTime") or "0000"),
+                end=str(plan.get("endTime") or "0000"),
+                end_enabled=on,
+            ),
+            {},
+        )
+        plan["endSwitch"] = 1 if on else 0
         self.async_write_ha_state()
 
 

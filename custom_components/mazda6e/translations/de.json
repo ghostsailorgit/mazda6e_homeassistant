@@ -381,6 +381,9 @@
       "charge_schedule": {
         "name": "Ladezeitplan (Plan im Auto)"
       },
+      "charge_schedule_end_time": {
+        "name": "Laden zur Endzeit beenden"
+      },
       "precondition_schedule": {
         "name": "Vorklimatisierung Abfahrtspläne"
       },

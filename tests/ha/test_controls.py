@@ -189,6 +189,15 @@ async def test_car_plans(hass: HomeAssistant, client) -> None:
     assert plan["planId"] == 5
     assert client["set_charge_plan"].await_args.kwargs == {"start": "2230", "end": "0600"}
 
+    assert hass.states.get("switch.mazda_6e_end_charging_at_end_time").state == "on"
+    await _call(hass, "switch", "turn_off", "switch.mazda_6e_end_charging_at_end_time")
+    _, plan = client["set_charge_plan"].await_args.args
+    assert plan["planId"] == 5
+    # the reported times are sent again, only endSwitch changes
+    assert client["set_charge_plan"].await_args.kwargs == {"start": "2300", "end": "0600", "end_enabled": False}
+    await _call(hass, "switch", "turn_on", "switch.mazda_6e_end_charging_at_end_time")
+    assert client["set_charge_plan"].await_args.kwargs["end_enabled"] is True
+
     assert hass.states.get("switch.mazda_6e_charging_schedule_car_plan").state == "on"
     await _call(hass, "switch", "turn_off", "switch.mazda_6e_charging_schedule_car_plan")
     client["set_charge_plan_enabled"].assert_awaited_once_with("42", 5, False)
