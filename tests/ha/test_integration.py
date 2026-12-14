@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.mazda6e.api import MazdaAuthError, MazdaRefreshError
+from custom_components.mazda6e.api import MazdaAuthError, MazdaNotFoundError, MazdaRefreshError
 from custom_components.mazda6e.const import (
     CONF_DEVICE_ID,
     CONF_REFRESH_TOKEN,
@@ -130,6 +130,36 @@ async def test_setup_creates_entities(hass: HomeAssistant) -> None:
     assert hass.states.get("binary_sensor.mazda_6e_doors").state == "on"
     assert hass.states.get("binary_sensor.mazda_6e_windows").state == "off"
     assert hass.states.get("binary_sensor.mazda_6e_charging").state == "on"
+
+
+async def test_setup_without_condition_endpoint(hass: HomeAssistant, caplog) -> None:
+    """Asia/Pacific: condition/v2 is 404; the car is set up without status (issue #34)."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    get_status = AsyncMock(side_effect=MazdaNotFoundError("HTTP 404 for condition/v2"))
+    with (
+        patch(f"{CLIENT}.get_vehicles", AsyncMock(return_value=[VEHICLE])),
+        patch(f"{CLIENT}.get_status", get_status),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.state is config_entries.ConfigEntryState.LOADED
+        assert hass.states.get("sensor.mazda_6e_battery_level").state == "unknown"
+        coordinator = entry.runtime_data
+        assert coordinator.data["42"].status_available is False
+        assert caplog.text.count("has no vehicle status") == 1
+
+        # warned once, not on every poll
+        await coordinator.async_refresh()
+        assert caplog.text.count("has no vehicle status") == 1
+
+        # status comes back once the backend offers it
+        get_status.side_effect = None
+        get_status.return_value = STATUS
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+    assert coordinator.data["42"].status_available is True
+    assert hass.states.get("sensor.mazda_6e_battery_level").state == "81"
 
 
 async def test_entry_without_password_needs_no_login(hass: HomeAssistant) -> None:

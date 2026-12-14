@@ -265,6 +265,25 @@ def test_unreachable_backend():
     asyncio.run(run())
 
 
+def test_missing_condition_endpoint_raises_not_found():
+    """Asia/Pacific gateway: condition/v2 answers HTTP 404 (issue #34)."""
+    backend = FakeBackend()
+    handle = backend.handle
+
+    async def no_condition(request):
+        if request.match_info["path"].endswith("condition/v2"):
+            return web.Response(status=404)
+        return await handle(request)
+
+    backend.handle = no_condition
+
+    async def run(client):
+        with pytest.raises(api_mod.MazdaNotFoundError, match="condition/v2"):
+            await client.get_status("42")
+
+    asyncio.run(_with_client(backend, run, token="t1"))
+
+
 # --------------------------------------------------------------- remote lock
 
 class FakeControlBackend(FakeBackend):

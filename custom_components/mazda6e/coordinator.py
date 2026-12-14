@@ -13,7 +13,14 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import Mazda6eClient, MazdaApiError, MazdaAuthError, MazdaError, MazdaRefreshError
+from .api import (
+    Mazda6eClient,
+    MazdaApiError,
+    MazdaAuthError,
+    MazdaError,
+    MazdaNotFoundError,
+    MazdaRefreshError,
+)
 from .const import DOMAIN
 from .models import Vehicle, VehicleStatus
 
@@ -35,6 +42,9 @@ class VehicleData:
     # function codes from function-config; empty = unknown, assume everything
     functions: set[str] = field(default_factory=set)
     battery_preheat_plan: dict[str, Any] | None = None
+    # False while the backend has no condition endpoint for this car/region:
+    # the car is set up anyway, status values stay unknown, commands work.
+    status_available: bool = True
 
     def supports(self, *codes: str) -> bool:
         return not self.functions or any(code in self.functions for code in codes)
@@ -73,6 +83,8 @@ class Mazda6eCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
         self.car_device_ids: dict[str, str] = {}
         # first refused token refresh in a row, None while refreshes work
         self._refresh_failed_since: datetime | None = None
+        # cars whose condition endpoint answered 404 (warned once)
+        self._status_missing: set[str] = set()
 
     async def _async_update_data(self) -> dict[str, VehicleData]:
         try:
@@ -90,7 +102,8 @@ class Mazda6eCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
                     except MazdaApiError as err:
                         _LOGGER.debug("No function config for %s: %s", vid, err)
                         self._functions[vid] = set()
-                data = VehicleData(vehicle, await self.client.get_status(vid), self._functions[vid])
+                data = VehicleData(vehicle, await self._async_get_status(vid), self._functions[vid])
+                data.status_available = vid not in self._status_missing
                 if data.supports("#batteryScheduleHeating"):
                     try:
                         data.battery_preheat_plan = await self.client.get_battery_preheat_plan(vid)
@@ -111,3 +124,26 @@ class Mazda6eCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
             raise ConfigEntryAuthFailed(str(err)) from err
         except MazdaError as err:
             raise UpdateFailed(str(err)) from err
+
+    async def _async_get_status(self, vehicle_id: str) -> VehicleStatus:
+        """Status of one car; empty if the backend has no condition endpoint.
+
+        The Asia/Pacific gateway answers condition/v2 with HTTP 404. Failing
+        there kept the whole entry from loading, so the car is set up without
+        status (unknown values) and remote commands still work.
+        """
+        try:
+            status = await self.client.get_status(vehicle_id)
+        except MazdaNotFoundError as err:
+            if vehicle_id not in self._status_missing:
+                self._status_missing.add(vehicle_id)
+                _LOGGER.warning(
+                    "The Mazda backend for this region has no vehicle status (%s); "
+                    "the car is set up without status values, remote commands still work",
+                    err,
+                )
+            return VehicleStatus()
+        if vehicle_id in self._status_missing:
+            self._status_missing.discard(vehicle_id)
+            _LOGGER.info("Vehicle status is available again")
+        return status

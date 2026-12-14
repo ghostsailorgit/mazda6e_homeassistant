@@ -46,6 +46,7 @@ async def async_get_config_entry_diagnostics(
             "model_name": data.vehicle.model_name,
             "series_name": data.vehicle.series_name,
             "raw_status": data.status.raw,
+            "status_available": data.status_available,
             # function-config codes that decide which entities are created
             "functions": sorted(data.functions),
         }
