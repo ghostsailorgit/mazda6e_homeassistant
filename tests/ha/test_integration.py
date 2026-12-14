@@ -8,7 +8,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.mazda6e.api import MazdaAuthError, MazdaNotFoundError, MazdaRefreshError
+from custom_components.mazda6e.api import (
+    MazdaAuthError,
+    MazdaMqttStatusError,
+    MazdaNotFoundError,
+    MazdaRefreshError,
+)
 from custom_components.mazda6e.const import (
     CONF_DEVICE_ID,
     CONF_REFRESH_TOKEN,
@@ -160,6 +165,35 @@ async def test_setup_without_condition_endpoint(hass: HomeAssistant, caplog) -> 
         await hass.async_block_till_done()
     assert coordinator.data["42"].status_available is True
     assert hass.states.get("sensor.mazda_6e_battery_level").state == "81"
+
+
+async def test_mqtt_status_failure(hass: HomeAssistant) -> None:
+    """Asia/Pacific over MQTT: a failed read does not block setup, later it keeps values."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    get_status = AsyncMock(side_effect=MazdaMqttStatusError("MQTT status timed out"))
+    with (
+        patch(f"{CLIENT}.get_vehicles", AsyncMock(return_value=[VEHICLE])),
+        patch(f"{CLIENT}.get_status", get_status),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.state is config_entries.ConfigEntryState.LOADED
+        coordinator = entry.runtime_data
+        assert coordinator.data["42"].status_available is False
+
+        get_status.side_effect = None
+        get_status.return_value = STATUS
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert hass.states.get("sensor.mazda_6e_battery_level").state == "81"
+        assert coordinator.data["42"].status_available is True
+
+        # once there are values, a failed read is a normal failed update
+        get_status.side_effect = MazdaMqttStatusError("MQTT status timed out")
+        await coordinator.async_refresh()
+        assert coordinator.last_update_success is False
+        assert coordinator.data["42"].status.soc == 81
 
 
 async def test_entry_without_password_needs_no_login(hass: HomeAssistant) -> None:

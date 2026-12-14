@@ -16,7 +16,7 @@ offiziellen App **„MAZDA 6e & CX-6e“** abruft und in Home Assistant anzeigt.
 | --- | --- |
 | Getestet | Mazda 6e, Region Europa, Home Assistant 2026.9 |
 | Sollte funktionieren, noch ungetestet | Mazda CX-6e (gleiche App und Cloud) |
-| Eingeschränkt | Region Asien/Pazifik: Das Auto wird eingerichtet und Fernbefehle sollten funktionieren, aber das Asien/Pazifik-Backend hat keinen Endpunkt für den Fahrzeugzustand, Zustandswerte (Akku, Türen, …) bleiben vorerst unbekannt ([#34](https://github.com/ghostsailorgit/mazda6e_homeassistant/issues/34)) |
+| Experimentell | Region Asien/Pazifik: Das Backend hat dort keinen REST-Endpunkt für den Zustand, daher wird er wie in der App über den MQTT-Kanal des Autos gelesen – mit einem echten Auto noch nicht bestätigt. Schlägt das fehl, wird das Auto trotzdem eingerichtet und Fernbefehle sollten funktionieren; Zustandswerte bleiben dann unbekannt ([#34](https://github.com/ghostsailorgit/mazda6e_homeassistant/issues/34)) |
 | Voraussetzungen | Home Assistant 2025.4 oder neuer, ein Konto für die App „MAZDA 6e & CX-6e“ |
 
 Wenn du einen CX-6e fährst oder die Region Asien/Pazifik nutzt, eröffne bitte ein
@@ -396,14 +396,20 @@ Ablauf wie in der App:
 2. Bei einem neuen Gerät (`emailVerify: true`) schickt Mazda einen Code per E-Mail
    (`send-email/device-login/send`), der mit `login-device/email-verify` bestätigt wird.
 3. Fahrzeugliste: `cma-app-user/api/car/vehicles` (bzw. `vehicle/vehicles`)
-4. Status: `cma-app-car-condition/api/vehicle/condition/v2`
+4. Status: `cma-app-car-condition/api/vehicle/condition/v2`. In Asien/Pazifik gibt es
+   diese Route nicht (HTTP 404): Dort kommen Broker-Konfiguration und Passwort von
+   `https://cma-m.iov.changanauto.sg/user-apigw` (`vot-connect-conf-center/api/device/getConnConf`,
+   `vot-connect-auth-center/api/auth/getAuthTokenByUserId`, Header `X-Tsp-User-Token`),
+   und der Zustand wird über MQTT 5 (TLS, Port 8883) mit einer AES-verschlüsselten
+   `car_condition`-Anfrage gelesen (`mqtt.py`).
 5. Token-Erneuerung: `cma-app-auth/api/auth/refresh-token`
 
 Die Protokolldetails stammen aus den bestehenden Community-Projekten
 [fano0001/home-assistant-mazda-6e](https://github.com/fano0001/home-assistant-mazda-6e) (Apache-2.0)
 und [Sunek0/ha-mazda-6e-cx6](https://github.com/Sunek0/ha-mazda-6e-cx6) (MIT).
 `custom_components/mazda6e/crypto.py` basiert auf fano0001s `credential_crypto.py`
-(Apache-2.0, Urheberhinweis im Dateikopf).
+(Apache-2.0, Urheberhinweis im Dateikopf), `mqtt.py` auf fano0001s `mqtt.py`
+(Apache-2.0, aufbauend auf Sunek0s MIT-lizenzierter Arbeit, siehe `LICENSE-MIT-Sunek0.txt`).
 
 ### Protokoll-Unsicherheiten
 

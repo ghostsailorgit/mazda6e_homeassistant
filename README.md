@@ -15,7 +15,7 @@ backend used by the official **"MAZDA 6e & CX-6e"** app and shows it in Home Ass
 | --- | --- |
 | Tested | Mazda 6e, region Europe, Home Assistant 2026.9 |
 | Should work, not tested yet | Mazda CX-6e (same app and cloud) |
-| Limited | Region Asia/Pacific: the car is set up and remote commands should work, but the Asia/Pacific backend has no vehicle status endpoint, so status values (battery, doors, …) stay unknown for now ([#34](https://github.com/ghostsailorgit/mazda6e_homeassistant/issues/34)) |
+| Experimental | Region Asia/Pacific: the backend has no REST status endpoint there, so the status is read over the car's MQTT channel like the app does — not yet confirmed with a real car. If that fails, the car is still set up and remote commands should work; status values stay unknown ([#34](https://github.com/ghostsailorgit/mazda6e_homeassistant/issues/34)) |
 | Requires | Home Assistant 2025.4 or newer, an account for the "MAZDA 6e & CX-6e" app |
 
 If you use a CX-6e or the Asia/Pacific region, please
@@ -390,14 +390,20 @@ Flow, same as the app:
 2. For a new device (`emailVerify: true`), Mazda sends a code by email
    (`send-email/device-login/send`), confirmed via `login-device/email-verify`.
 3. Vehicle list: `cma-app-user/api/car/vehicles` (or `vehicle/vehicles`)
-4. Status: `cma-app-car-condition/api/vehicle/condition/v2`
+4. Status: `cma-app-car-condition/api/vehicle/condition/v2`. Asia/Pacific has no such
+   route (HTTP 404): there the broker config and password come from
+   `https://cma-m.iov.changanauto.sg/user-apigw` (`vot-connect-conf-center/api/device/getConnConf`,
+   `vot-connect-auth-center/api/auth/getAuthTokenByUserId`, header `X-Tsp-User-Token`),
+   and the status is read over MQTT 5 (TLS, port 8883) with an AES-encrypted
+   `car_condition` request (`mqtt.py`).
 5. Token refresh: `cma-app-auth/api/auth/refresh-token`
 
 The protocol details come from the existing community projects
 [fano0001/home-assistant-mazda-6e](https://github.com/fano0001/home-assistant-mazda-6e) (Apache-2.0)
 and [Sunek0/ha-mazda-6e-cx6](https://github.com/Sunek0/ha-mazda-6e-cx6) (MIT).
 `custom_components/mazda6e/crypto.py` is based on fano0001's `credential_crypto.py`
-(Apache-2.0, attribution in the file header).
+(Apache-2.0, attribution in the file header), and `mqtt.py` on fano0001's `mqtt.py`
+(Apache-2.0, building on Sunek0's MIT-licensed work, see `LICENSE-MIT-Sunek0.txt`).
 
 ### Protocol uncertainties
 
