@@ -18,6 +18,7 @@ from .api import (
     MazdaApiError,
     MazdaAuthError,
     MazdaError,
+    MazdaMqttStatusError,
     MazdaNotFoundError,
     MazdaRefreshError,
 )
@@ -126,14 +127,26 @@ class Mazda6eCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
             raise UpdateFailed(str(err)) from err
 
     async def _async_get_status(self, vehicle_id: str) -> VehicleStatus:
-        """Status of one car; empty if the backend has no condition endpoint.
+        """Status of one car; empty if the backend cannot deliver it.
 
-        The Asia/Pacific gateway answers condition/v2 with HTTP 404. Failing
-        there kept the whole entry from loading, so the car is set up without
+        A missing condition endpoint (HTTP 404) or a failed MQTT read during
+        setup kept the whole entry from loading, so the car is set up without
         status (unknown values) and remote commands still work.
         """
         try:
             status = await self.client.get_status(vehicle_id)
+        except MazdaMqttStatusError as err:
+            # Asia/Pacific (experimental): keep the last values once there are
+            # some; during setup do not block the car (commands work without).
+            if self.data and vehicle_id in self.data:
+                raise
+            self._status_missing.add(vehicle_id)
+            _LOGGER.warning(
+                "Could not read the vehicle status over MQTT (%s); "
+                "setting the car up without status values for now",
+                err,
+            )
+            return VehicleStatus()
         except MazdaNotFoundError as err:
             if vehicle_id not in self._status_missing:
                 self._status_missing.add(vehicle_id)

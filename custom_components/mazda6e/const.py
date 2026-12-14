@@ -38,6 +38,12 @@ BASE_URLS = {
     REGION_ASIA: "https://cma.iov.changanauto.sg/cma-app-gw",
 }
 
+# Regions without the REST condition endpoint read the status over MQTT; the
+# broker and its password come from this "CA" gateway.
+MQTT_STATUS_URLS = {
+    REGION_ASIA: "https://cma-m.iov.changanauto.sg/user-apigw",
+}
+
 DEFAULT_SCAN_INTERVAL = 5  # minutes
 MIN_SCAN_INTERVAL = 1
 MAX_SCAN_INTERVAL = 60

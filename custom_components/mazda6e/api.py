@@ -33,9 +33,10 @@ from typing import Any
 
 import aiohttp
 
-from .const import BASE_URLS
+from .const import BASE_URLS, MQTT_STATUS_URLS
 from .crypto import decrypt_serial, encrypt_credential, public_key_from_private, sign_payload
 from .models import Vehicle, VehicleStatus
+from .mqtt import MazdaMqttError, async_read_status
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -132,6 +133,10 @@ class MazdaNotFoundError(MazdaConnectionError):
     """
 
 
+class MazdaMqttStatusError(MazdaConnectionError):
+    """Reading the status over MQTT (Asia/Pacific) failed."""
+
+
 class MazdaAuthError(MazdaError):
     """Credentials or tokens were rejected; a new login is needed."""
 
@@ -196,6 +201,7 @@ class Mazda6eClient:
             raise ValueError(f"Unknown region {region!r}")
         self._session = session
         self._base = BASE_URLS[region]
+        self._mqtt_base = MQTT_STATUS_URLS.get(region)
         self.device_id = device_id
         self.token = token
         self.refresh_token = refresh_token
@@ -212,17 +218,22 @@ class Mazda6eClient:
 
     # ------------------------------------------------------------------ http
 
-    def _headers(self, *, auth: bool = True) -> dict[str, str]:
+    def _headers(self, *, auth: bool = True, tsp: bool = False) -> dict[str, str]:
         headers = {**HEADERS, "deviceid": self.device_id}
         if auth and self.token:
             headers["authorization"] = self.token
+            if tsp:
+                # the CA gateway wants the TSP part of the token on its own
+                headers["X-Tsp-User-Token"] = self.token.rsplit("|", 1)[-1]
         return headers
 
-    async def _post(self, path: str, body: dict[str, Any], *, auth: bool = True) -> dict[str, Any]:
-        url = f"{self._base}/{path}"
+    async def _post(
+        self, path: str, body: dict[str, Any], *, auth: bool = True, base: str | None = None
+    ) -> dict[str, Any]:
+        url = f"{base or self._base}/{path}"
         try:
             async with self._session.post(
-                url, json=body, headers=self._headers(auth=auth), timeout=TIMEOUT
+                url, json=body, headers=self._headers(auth=auth, tsp=base is not None), timeout=TIMEOUT
             ) as resp:
                 if resp.status in (401, 403):
                     raise MazdaAuthError(f"HTTP {resp.status}")
@@ -240,9 +251,9 @@ class Mazda6eClient:
             raise MazdaConnectionError(f"Unexpected response from {path}")
         return data
 
-    async def _request(self, path: str, body: dict[str, Any]) -> Any:
+    async def _request(self, path: str, body: dict[str, Any], *, base: str | None = None) -> Any:
         """Authenticated request with a single token refresh on expiry."""
-        data = await self.call(path, body)
+        data = await self.call(path, body, base=base)
         if data.get("success") is True:
             return data.get("data")
         code = data.get("code")
@@ -250,7 +261,7 @@ class Mazda6eClient:
             raise MazdaAuthError("Token rejected after refresh", code)
         raise MazdaApiError(f"{path}: {code} {data.get('msg')}", code)
 
-    async def call(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+    async def call(self, path: str, body: dict[str, Any], *, base: str | None = None) -> dict[str, Any]:
         """Authenticated request returning the whole response envelope.
 
         Refreshes an expired token once; any other backend error is returned,
@@ -258,11 +269,11 @@ class Mazda6eClient:
         """
         if not self.token:
             raise MazdaAuthError("Not logged in")
-        data = await self._post(path, body)
+        data = await self._post(path, body, base=base)
         if data.get("code") == CODE_TOKEN_EXPIRED:
             _LOGGER.debug("Token expired, refreshing")
             await self._refresh(expired_token=self.token)
-            data = await self._post(path, body)
+            data = await self._post(path, body, base=base)
         return data
 
     async def _refresh(self, expired_token: str | None) -> None:
@@ -404,7 +415,13 @@ class Mazda6eClient:
     async def get_status_raw(
         self, vehicle_id: str, criteria: dict[str, bool] | None = None
     ) -> dict[str, Any]:
-        """Raw condition. ``criteria`` switches extra sections on or off."""
+        """Raw condition. ``criteria`` switches extra sections on or off.
+
+        Regions without the REST endpoint (Asia/Pacific) read it over MQTT;
+        ``criteria`` does not apply there.
+        """
+        if self._mqtt_base:
+            return await self._get_status_mqtt(vehicle_id)
         sections = {**STATUS_CRITERIA, **(criteria or {})}
         data = await self._request(
             "cma-app-car-condition/api/vehicle/condition/v2",
@@ -415,6 +432,29 @@ class Mazda6eClient:
             },
         )
         return data if isinstance(data, dict) else {}
+
+    async def _get_status_mqtt(self, vehicle_id: str) -> dict[str, Any]:
+        """Status over MQTT: broker config and password from the CA gateway."""
+        device_id = self.device_id.replace("-", "")
+        try:
+            config = await self._request(
+                "vot-connect-conf-center/api/device/getConnConf",
+                {"tuid": "", "carId": str(vehicle_id), "deviceId": device_id, "deviceType": "1"},
+                base=self._mqtt_base,
+            )
+            auth = await self._request(
+                "vot-connect-auth-center/api/auth/getAuthTokenByUserId", {}, base=self._mqtt_base
+            )
+            password = auth.get("authToken") if isinstance(auth, dict) else None
+            if not isinstance(config, dict) or not isinstance(password, str) or not password:
+                raise MazdaMqttStatusError("MQTT bootstrap returned incomplete data")
+            return await async_read_status(config, password)
+        except MazdaAuthError:
+            raise
+        except MazdaMqttStatusError:
+            raise
+        except (MazdaError, MazdaMqttError) as err:
+            raise MazdaMqttStatusError(f"MQTT status: {err}") from err
 
     async def get_status(self, vehicle_id: str) -> VehicleStatus:
         return VehicleStatus.from_api(await self.get_status_raw(vehicle_id))
