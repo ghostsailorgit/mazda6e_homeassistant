@@ -125,6 +125,13 @@ class MazdaConnectionError(MazdaError):
     """Backend not reachable or answered garbage."""
 
 
+class MazdaNotFoundError(MazdaConnectionError):
+    """The gateway does not know the endpoint (HTTP 404).
+
+    The Asia/Pacific gateway, for example, has no condition/v2 route.
+    """
+
+
 class MazdaAuthError(MazdaError):
     """Credentials or tokens were rejected; a new login is needed."""
 
@@ -219,6 +226,8 @@ class Mazda6eClient:
             ) as resp:
                 if resp.status in (401, 403):
                     raise MazdaAuthError(f"HTTP {resp.status}")
+                if resp.status == 404:
+                    raise MazdaNotFoundError(f"HTTP 404 for {path}")
                 if resp.status >= 400:
                     raise MazdaConnectionError(f"HTTP {resp.status} for {path}")
                 data = await resp.json(content_type=None)

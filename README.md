@@ -14,7 +14,8 @@ backend used by the official **"MAZDA 6e & CX-6e"** app and shows it in Home Ass
 | | |
 | --- | --- |
 | Tested | Mazda 6e, region Europe, Home Assistant 2026.9 |
-| Should work, not tested yet | Mazda CX-6e (same app and cloud), region Asia/Pacific |
+| Should work, not tested yet | Mazda CX-6e (same app and cloud) |
+| Limited | Region Asia/Pacific: the car is set up and remote commands should work, but the Asia/Pacific backend has no vehicle status endpoint, so status values (battery, doors, …) stay unknown for now ([#34](https://github.com/ghostsailorgit/mazda6e_homeassistant/issues/34)) |
 | Requires | Home Assistant 2025.4 or newer, an account for the "MAZDA 6e & CX-6e" app |
 
 If you use a CX-6e or the Asia/Pacific region, please

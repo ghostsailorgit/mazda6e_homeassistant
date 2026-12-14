@@ -15,7 +15,8 @@ offiziellen App **„MAZDA 6e & CX-6e“** abruft und in Home Assistant anzeigt.
 | | |
 | --- | --- |
 | Getestet | Mazda 6e, Region Europa, Home Assistant 2026.9 |
-| Sollte funktionieren, noch ungetestet | Mazda CX-6e (gleiche App und Cloud), Region Asien/Pazifik |
+| Sollte funktionieren, noch ungetestet | Mazda CX-6e (gleiche App und Cloud) |
+| Eingeschränkt | Region Asien/Pazifik: Das Auto wird eingerichtet und Fernbefehle sollten funktionieren, aber das Asien/Pazifik-Backend hat keinen Endpunkt für den Fahrzeugzustand, Zustandswerte (Akku, Türen, …) bleiben vorerst unbekannt ([#34](https://github.com/ghostsailorgit/mazda6e_homeassistant/issues/34)) |
 | Voraussetzungen | Home Assistant 2025.4 oder neuer, ein Konto für die App „MAZDA 6e & CX-6e“ |
 
 Wenn du einen CX-6e fährst oder die Region Asien/Pazifik nutzt, eröffne bitte ein
