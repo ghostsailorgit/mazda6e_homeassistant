@@ -3,13 +3,19 @@
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_EMAIL
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.mazda6e.api import FLASH_AND_HONK, FLASH_ONLY, MazdaPinError
+from custom_components.mazda6e.api import (
+    FLASH_AND_HONK,
+    FLASH_ONLY,
+    MazdaNotFoundError,
+    MazdaPinError,
+)
 from custom_components.mazda6e.button import STATUS_UPLOAD_DELAY
 from custom_components.mazda6e.const import (
     CONF_CONTROL_PRIVATE_KEY,
@@ -76,8 +82,8 @@ def client():
         yield mocks
 
 
-async def _setup(hass: HomeAssistant, functions: set[str] | None = None) -> None:
-    entry = MockConfigEntry(
+def _entry() -> MockConfigEntry:
+    return MockConfigEntry(
         domain=DOMAIN,
         unique_id="a@b.c",
         data={
@@ -89,6 +95,10 @@ async def _setup(hass: HomeAssistant, functions: set[str] | None = None) -> None
             CONF_CONTROL_PRIVATE_KEY: "KEY",
         },
     )
+
+
+async def _setup(hass: HomeAssistant, functions: set[str] | None = None) -> None:
+    entry = _entry()
     entry.add_to_hass(hass)
     with patch(f"{CLIENT}.get_functions", AsyncMock(return_value=functions or set())):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -208,3 +218,71 @@ async def test_car_plans(hass: HomeAssistant, client) -> None:
     assert (vid, plan["planId"], end) == ("42", 7, "20260928060000")
     await _call(hass, "switch", "turn_off", "switch.mazda_6e_battery_preheating_car_plan")
     assert client["set_battery_preheat"].await_args.args[2] is None
+
+
+PREHEAT_PLAN = {"planId": 7, "planType": 0, "isValid": 0, "endData": "20260928060000"}
+
+
+async def test_optional_endpoints_missing_in_region(hass: HomeAssistant, client, caplog) -> None:
+    """Asia/Pacific: heating plans and function config answer 404 (issue #34).
+
+    The car is set up anyway, the preheat entities are left out, each warning
+    is logged once, and the entities appear once the endpoint answers.
+    """
+    get_functions = AsyncMock(side_effect=MazdaNotFoundError("HTTP 404 for function-config"))
+    get_plan = AsyncMock(side_effect=MazdaNotFoundError("HTTP 404 for heating-plans/query/list"))
+    entry = _entry()
+    entry.add_to_hass(hass)
+    with (
+        patch(f"{CLIENT}.get_functions", get_functions),
+        patch(f"{CLIENT}.get_battery_preheat_plan", get_plan),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.LOADED
+        coordinator = entry.runtime_data
+        assert coordinator.data["42"].battery_preheat_plan is None
+        assert coordinator.data["42"].functions == set()
+        # status-based entities and commands are unaffected
+        assert hass.states.get("switch.mazda_6e_charging_schedule_car_plan").state == "on"
+        assert hass.states.get("switch.mazda_6e_battery_preheating_car_plan") is None
+        assert caplog.text.count("does not offer the battery preheat plan") == 1
+        assert caplog.text.count("does not offer the function config") == 1
+
+        # warned once per car and endpoint, not on every poll
+        await coordinator.async_refresh()
+        assert coordinator.last_update_success is True
+        assert caplog.text.count("does not offer the battery preheat plan") == 1
+        assert caplog.text.count("does not offer the function config") == 1
+        # a missing function config is asked again, a missing plan too
+        assert get_functions.await_count == 2
+        assert get_plan.await_count == 2
+
+        # the endpoint answers later: the entry reloads and adds the entities
+        get_functions.side_effect = None
+        get_functions.return_value = set()
+        get_plan.side_effect = None
+        get_plan.return_value = dict(PREHEAT_PLAN)
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert "battery preheat plan is available again" in caplog.text
+        assert entry.state is ConfigEntryState.LOADED
+        assert entry.runtime_data.data["42"].battery_preheat_plan["planId"] == 7
+        assert hass.states.get("switch.mazda_6e_battery_preheating_car_plan") is not None
+
+
+async def test_optional_endpoint_back_without_data_does_not_reload(hass: HomeAssistant, client) -> None:
+    """A heating plan list that answers but holds no plan adds no entities: no reload."""
+    get_plan = AsyncMock(side_effect=MazdaNotFoundError("HTTP 404 for heating-plans/query/list"))
+    entry = _entry()
+    entry.add_to_hass(hass)
+    with patch(f"{CLIENT}.get_battery_preheat_plan", get_plan):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = entry.runtime_data
+        get_plan.side_effect = None
+        get_plan.return_value = None
+        with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+            await coordinator.async_refresh()
+        reload.assert_not_called()
+        assert entry.runtime_data is coordinator

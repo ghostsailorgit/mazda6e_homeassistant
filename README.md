@@ -15,7 +15,7 @@ backend used by the official **"MAZDA 6e & CX-6e"** app and shows it in Home Ass
 | --- | --- |
 | Tested | Mazda 6e, region Europe, Home Assistant 2026.9 |
 | Should work, not tested yet | Mazda CX-6e (same app and cloud) |
-| Experimental | Region Asia/Pacific: the backend has no REST status endpoint there, so the status is read over the car's MQTT channel like the app does — not yet confirmed with a real car. If that fails, the car is still set up and remote commands should work; status values stay unknown ([#34](https://github.com/ghostsailorgit/mazda6e_homeassistant/issues/34)) |
+| Experimental | Region Asia/Pacific: the backend has no REST status endpoint there, so the status is read over the car's MQTT channel like the app does — not yet confirmed with a real car. If that fails, the car is still set up and remote commands should work; status values stay unknown. Optional features whose endpoint the regional backend does not offer (HTTP 404, e.g. the battery preheating plan) are left out with one warning in the log; they are added automatically once the backend offers them ([#34](https://github.com/ghostsailorgit/mazda6e_homeassistant/issues/34)) |
 | Requires | Home Assistant 2025.4 or newer, an account for the "MAZDA 6e & CX-6e" app |
 
 If you use a CX-6e or the Asia/Pacific region, please
@@ -397,6 +397,11 @@ Flow, same as the app:
    and the status is read over MQTT 5 (TLS, port 8883) with an AES-encrypted
    `car_condition` request (`mqtt.py`).
 5. Token refresh: `cma-app-auth/api/auth/refresh-token`
+
+Optional endpoints such as `cma-app-user/api/vehicle/function-config` and
+`cma-app-car-control/api/heating-plans/query/list` are missing on some regional
+gateways (Asia/Pacific answers HTTP 404). The integration then sets the car up
+without the related entities and asks again on every poll.
 
 The protocol details come from the existing community projects
 [fano0001/home-assistant-mazda-6e](https://github.com/fano0001/home-assistant-mazda-6e) (Apache-2.0)

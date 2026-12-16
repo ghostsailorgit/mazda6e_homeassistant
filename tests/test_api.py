@@ -284,6 +284,59 @@ def test_missing_condition_endpoint_raises_not_found():
     asyncio.run(_with_client(backend, run, token="t1"))
 
 
+def test_missing_heating_plan_list_raises_not_found():
+    """Asia/Pacific gateway: heating-plans/query/list answers HTTP 404 (issue #34)."""
+    backend = FakeBackend()
+    handle = backend.handle
+
+    async def no_heating_plans(request):
+        if request.match_info["path"].endswith("heating-plans/query/list"):
+            return web.Response(status=404)
+        return await handle(request)
+
+    backend.handle = no_heating_plans
+
+    async def run(client):
+        with pytest.raises(api_mod.MazdaNotFoundError, match="heating-plans/query/list"):
+            await client.get_battery_preheat_plan("42")
+
+    asyncio.run(_with_client(backend, run, token="t1"))
+
+
+def test_vehicle_list_survives_one_missing_route():
+    """A gateway without one of the two vehicle routes still lists the car."""
+    backend = FakeBackend()
+    handle = backend.handle
+
+    async def no_vehicle_route(request):
+        if request.match_info["path"].endswith("vehicle/vehicles"):
+            return web.Response(status=404)
+        return await handle(request)
+
+    backend.handle = no_vehicle_route
+
+    async def run(client):
+        vehicles = await client.get_vehicles()
+        assert [v.vehicle_id for v in vehicles] == ["42"]
+
+    asyncio.run(_with_client(backend, run, token="t1"))
+
+
+def test_vehicle_list_without_any_route_raises_not_found():
+    backend = FakeBackend()
+
+    async def no_routes(request):
+        return web.Response(status=404)
+
+    backend.handle = no_routes
+
+    async def run(client):
+        with pytest.raises(api_mod.MazdaNotFoundError, match="car/vehicles"):
+            await client.get_vehicles()
+
+    asyncio.run(_with_client(backend, run, token="t1"))
+
+
 # --------------------------------------------------------------- remote lock
 
 class FakeControlBackend(FakeBackend):

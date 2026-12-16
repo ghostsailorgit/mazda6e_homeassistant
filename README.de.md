@@ -16,7 +16,7 @@ offiziellen App **„MAZDA 6e & CX-6e“** abruft und in Home Assistant anzeigt.
 | --- | --- |
 | Getestet | Mazda 6e, Region Europa, Home Assistant 2026.9 |
 | Sollte funktionieren, noch ungetestet | Mazda CX-6e (gleiche App und Cloud) |
-| Experimentell | Region Asien/Pazifik: Das Backend hat dort keinen REST-Endpunkt für den Zustand, daher wird er wie in der App über den MQTT-Kanal des Autos gelesen – mit einem echten Auto noch nicht bestätigt. Schlägt das fehl, wird das Auto trotzdem eingerichtet und Fernbefehle sollten funktionieren; Zustandswerte bleiben dann unbekannt ([#34](https://github.com/ghostsailorgit/mazda6e_homeassistant/issues/34)) |
+| Experimentell | Region Asien/Pazifik: Das Backend hat dort keinen REST-Endpunkt für den Zustand, daher wird er wie in der App über den MQTT-Kanal des Autos gelesen – mit einem echten Auto noch nicht bestätigt. Schlägt das fehl, wird das Auto trotzdem eingerichtet und Fernbefehle sollten funktionieren; Zustandswerte bleiben dann unbekannt. Optionale Funktionen, deren Endpunkt das regionale Backend nicht anbietet (HTTP 404, z. B. der Plan für die Batterievorheizung), werden mit einer einmaligen Warnung im Log weggelassen und automatisch ergänzt, sobald das Backend sie anbietet ([#34](https://github.com/ghostsailorgit/mazda6e_homeassistant/issues/34)) |
 | Voraussetzungen | Home Assistant 2025.4 oder neuer, ein Konto für die App „MAZDA 6e & CX-6e“ |
 
 Wenn du einen CX-6e fährst oder die Region Asien/Pazifik nutzt, eröffne bitte ein
@@ -403,6 +403,11 @@ Ablauf wie in der App:
    und der Zustand wird über MQTT 5 (TLS, Port 8883) mit einer AES-verschlüsselten
    `car_condition`-Anfrage gelesen (`mqtt.py`).
 5. Token-Erneuerung: `cma-app-auth/api/auth/refresh-token`
+
+Optionale Endpunkte wie `cma-app-user/api/vehicle/function-config` und
+`cma-app-car-control/api/heating-plans/query/list` fehlen auf manchen regionalen
+Gateways (Asien/Pazifik antwortet mit HTTP 404). Die Integration richtet das Auto
+dann ohne die zugehörigen Entitäten ein und fragt bei jeder Abfrage erneut nach.
 
 Die Protokolldetails stammen aus den bestehenden Community-Projekten
 [fano0001/home-assistant-mazda-6e](https://github.com/fano0001/home-assistant-mazda-6e) (Apache-2.0)
