@@ -398,15 +398,24 @@ class Mazda6eClient:
 
     async def get_vehicles_raw(self) -> list[dict[str, Any]]:
         raw: Any = []
-        # The backend has two routes; depending on account one of them is empty.
-        for path in ("cma-app-user/api/vehicle/vehicles", "cma-app-user/api/car/vehicles"):
+        missing: list[MazdaNotFoundError] = []
+        paths = ("cma-app-user/api/vehicle/vehicles", "cma-app-user/api/car/vehicles")
+        # The backend has two routes; depending on account one of them is empty,
+        # and a regional gateway may not know one of them at all (HTTP 404).
+        for path in paths:
             try:
                 raw = await self._request(path, {})
+            except MazdaNotFoundError as err:
+                _LOGGER.debug("%s not offered: %s", path, err)
+                missing.append(err)
+                continue
             except MazdaApiError as err:
                 _LOGGER.debug("%s not usable: %s", path, err)
                 continue
             if raw:
                 break
+        if len(missing) == len(paths):
+            raise missing[-1]
         return [v for v in raw or [] if isinstance(v, dict) and v.get("vin")]
 
     async def get_vehicles(self) -> list[Vehicle]:

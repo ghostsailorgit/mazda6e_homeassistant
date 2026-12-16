@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -29,6 +30,8 @@ if TYPE_CHECKING:
     from .precondition import Preconditioner
 
 _LOGGER = logging.getLogger(__name__)
+
+_T = TypeVar("_T")
 
 # A refused token refresh is retried this long before a new login is requested.
 # The backend sometimes refuses refreshes for a few minutes (seen at night);
@@ -86,6 +89,10 @@ class Mazda6eCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
         self._refresh_failed_since: datetime | None = None
         # cars whose condition endpoint answered 404 (warned once)
         self._status_missing: set[str] = set()
+        # (vehicle_id, feature) of optional endpoints that answered 404 (warned once)
+        self._optional_missing: set[tuple[str, str]] = set()
+        # an optional endpoint came back with data that adds entities
+        self._reload_needed = False
 
     async def _async_update_data(self) -> dict[str, VehicleData]:
         try:
@@ -97,21 +104,35 @@ class Mazda6eCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
             result: dict[str, VehicleData] = {}
             for vehicle in self._vehicles:
                 vid = vehicle.vehicle_id
-                if vid not in self._functions:
-                    try:
-                        self._functions[vid] = await self.client.get_functions(vid)
-                    except MazdaApiError as err:
-                        _LOGGER.debug("No function config for %s: %s", vid, err)
-                        self._functions[vid] = set()
-                data = VehicleData(vehicle, await self._async_get_status(vid), self._functions[vid])
+                functions = self._functions.get(vid)
+                if functions is None:
+                    functions = await self._async_optional(
+                        vid, "function config", lambda: self.client.get_functions(vid), None
+                    )
+                    if functions is not None:
+                        self._functions[vid] = functions
+                    elif (vid, "function config") not in self._optional_missing:
+                        # rejected by the backend (API error): unknown for good
+                        self._functions[vid] = functions = set()
+                    else:
+                        # missing in this region: assume everything, ask again next poll
+                        functions = set()
+                data = VehicleData(vehicle, await self._async_get_status(vid), functions)
                 data.status_available = vid not in self._status_missing
                 if data.supports("#batteryScheduleHeating"):
-                    try:
-                        data.battery_preheat_plan = await self.client.get_battery_preheat_plan(vid)
-                    except MazdaApiError as err:
-                        _LOGGER.debug("No battery preheat plan for %s: %s", vid, err)
+                    data.battery_preheat_plan = await self._async_optional(
+                        vid,
+                        "battery preheat plan",
+                        lambda: self.client.get_battery_preheat_plan(vid),
+                        None,
+                    )
                 result[vid] = data
             self._refresh_failed_since = None
+            if self._reload_needed:
+                # Entities for optional features are created at setup only.
+                self._reload_needed = False
+                _LOGGER.info("Reloading to add the entities of the recovered features")
+                self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
             return result
         except MazdaRefreshError as err:
             now = dt_util.utcnow()
@@ -125,6 +146,45 @@ class Mazda6eCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
             raise ConfigEntryAuthFailed(str(err)) from err
         except MazdaError as err:
             raise UpdateFailed(str(err)) from err
+
+    async def _async_optional(
+        self,
+        vehicle_id: str,
+        feature: str,
+        fetch: Callable[[], Awaitable[_T]],
+        default: _T,
+    ) -> _T:
+        """Fetch auxiliary data that the car can be set up without.
+
+        Regional gateways lack some endpoints (Asia/Pacific answers HTTP 404
+        for heating-plans/query/list, issue #34). A 404 must not keep the
+        entry from loading: the feature stays unavailable, the warning is
+        logged once per car and feature, and the data comes back by itself
+        once the endpoint answers. An API error (the backend knows the route
+        but refuses it for this car) is logged at debug level only.
+        """
+        key = (vehicle_id, feature)
+        try:
+            value = await fetch()
+        except MazdaNotFoundError as err:
+            if key not in self._optional_missing:
+                self._optional_missing.add(key)
+                _LOGGER.warning(
+                    "The Mazda backend for this region does not offer the %s (%s); "
+                    "the related entities stay unavailable",
+                    feature,
+                    err,
+                )
+            return default
+        except MazdaApiError as err:
+            _LOGGER.debug("No %s for %s: %s", feature, vehicle_id, err)
+            return default
+        if key in self._optional_missing:
+            self._optional_missing.discard(key)
+            _LOGGER.info("The %s is available again", feature)
+            if self.data is not None and value:
+                self._reload_needed = True
+        return value
 
     async def _async_get_status(self, vehicle_id: str) -> VehicleStatus:
         """Status of one car; empty if the backend cannot deliver it.
