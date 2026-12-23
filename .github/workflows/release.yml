@@ -1,0 +1,36 @@
+name: Release
+
+# Publishes a GitHub release with generated notes when a version tag is pushed (git tag v0.14.0 && git push --tags).
+# HACS installs from the releases, so the tag has to match the version in manifest.json. The integration is also attached
+# as a zip file for a manual installation into custom_components/. A release made by hand is left as it is.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches manifest.json
+        run: |
+          version="$(python3 -c "import json; print(json.load(open('custom_components/mazda6e/manifest.json'))['version'])")"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match the integration version v${version} in manifest.json" >&2
+            exit 1
+          fi
+
+      - name: Zip the integration
+        run: (cd custom_components/mazda6e && zip -qr "${GITHUB_WORKSPACE}/mazda6e.zip" . -x '__pycache__/*' '*.pyc')
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then exit 0; fi
+          gh release create "$GITHUB_REF_NAME" mazda6e.zip --verify-tag --generate-notes --title "${GITHUB_REF_NAME#v}" --latest
