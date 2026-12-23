@@ -1,0 +1,33 @@
+name: Security audit
+
+# The integration ships without requirements of its own (Home Assistant provides aiohttp and cryptography), so what can be
+# audited is the test environment. validate.yml only runs when something is pushed; an advisory published in between stays
+# unnoticed until the next change. This runs the check once a week. GitHub mails a failed scheduled run to whoever last
+# changed the schedule.
+on:
+  schedule:
+    - cron: '29 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/audit.yml
+      - requirements_test.txt
+
+permissions:
+  contents: read
+
+jobs:
+  pip:
+    name: Python dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Known vulnerabilities
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements_test.txt --progress-spinner off
