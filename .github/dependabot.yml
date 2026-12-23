@@ -1,6 +1,6 @@
-# Version updates for the GitHub Actions and the test requirements. The Actions' runtimes (Node.js) are retired every
-# few years and nothing else reports it. The integration itself declares no requirements of its own: Home Assistant
-# provides aiohttp and cryptography.
+# Version updates for the GitHub Actions: their runtimes (Node.js) are retired every few years and nothing else reports it.
+# No pip entry: the integration declares no requirements of its own (Home Assistant provides aiohttp and cryptography), and
+# requirements_test.txt names a single unpinned package, so there is nothing to bump.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -9,11 +9,4 @@ updates:
       interval: monthly
     groups:
       actions:
-        patterns: ['*']
-  - package-ecosystem: pip
-    directory: /
-    schedule:
-      interval: monthly
-    groups:
-      test-requirements:
         patterns: ['*']
