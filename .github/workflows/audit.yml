@@ -27,7 +27,15 @@ jobs:
         with:
           python-version: '3.13'
 
+      # The latest homeassistant pins requests 2.32.5, uv 0.9.26 and zeroconf 0.148.0 exactly, so these advisories cannot be
+      # fixed here until Home Assistant moves its pins (checked 2026-12-23). They only affect the test environment.
+      # Anything else, and any new advisory for these three, still fails the run. Once a newer Home Assistant lifts the pins,
+      # the ignores do nothing and can be deleted.
       - name: Known vulnerabilities
         run: |
           pip install pip-audit
-          pip-audit -r requirements_test.txt --progress-spinner off
+          pip-audit -r requirements_test.txt --progress-spinner off \
+            --ignore-vuln PYSEC-2026-2275 \
+            --ignore-vuln CVE-2026-114110 --ignore-vuln GHSA-4gg8-gxpx-9rph --ignore-vuln PYSEC-2026-4321 \
+            --ignore-vuln PYSEC-2026-3435 --ignore-vuln PYSEC-2026-3436 --ignore-vuln PYSEC-2026-3437 \
+            --ignore-vuln PYSEC-2026-3438 --ignore-vuln PYSEC-2026-3439
