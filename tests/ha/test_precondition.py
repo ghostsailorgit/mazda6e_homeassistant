@@ -65,6 +65,9 @@ def client():
         patch(f"{CLIENT}.get_status", AsyncMock(return_value=VehicleStatus())),
         patch(f"{CLIENT}.get_battery_preheat_plan", AsyncMock(side_effect=lambda _v: dict(PLAN))),
         patch.multiple(CLIENT, **mocks),
+        patch("custom_components.mazda6e.precondition.PACE_AFTER_CLIMATE", 0),
+        patch("custom_components.mazda6e.precondition.PACE_BETWEEN", 0),
+        patch("custom_components.mazda6e.precondition.RETRY_BACKOFF", (0, 0)),
     ):
         yield mocks
 
@@ -610,3 +613,25 @@ async def test_frost_entities_store_in_subentry(hass: HomeAssistant, client) -> 
     assert (data[PLAN_FROST], data[PLAN_FROST_BELOW]) == (True, -1.5)
     assert hass.states.get("switch.mazda_6e_work_frost_protection").state == "on"
     assert hass.states.get("number.mazda_6e_work_frost_protection_threshold").state == "-1.5"
+
+
+async def test_transient_error_is_retried(hass: HomeAssistant, client) -> None:
+    await _setup(hass)
+    client["set_climate"].side_effect = [
+        MazdaCommandError("Car rejected the command: The Controller Is Not Responding. Try Again Later"),
+        None,
+    ]
+    response = await hass.services.async_call(
+        DOMAIN, "start_preconditioning", {}, blocking=True, return_response=True
+    )
+    assert response == {"failed": []}
+    assert client["set_climate"].await_count == 2
+
+
+async def test_stop_sends_defrost_only_when_on_and_before_climate(hass: HomeAssistant, client) -> None:
+    await _setup(hass)
+    order = []
+    client["set_defrost"].side_effect = lambda *a: order.append("defrost")
+    client["set_climate"].side_effect = lambda *a: order.append("climate")
+    await hass.services.async_call(DOMAIN, "stop_preconditioning", {}, blocking=True)
+    assert order == ["climate"]  # car reports defrost off: no separate command

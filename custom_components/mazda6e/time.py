@@ -98,7 +98,8 @@ class Mazda6eBatteryPreheatTime(Mazda6eControlEntity, TimeEntity):
         end = end_dt.strftime(PREHEAT_FORMAT)
         await self._async_command(self.coordinator.client.set_battery_preheat(self._vehicle_id, plan, end), {})
         plan["endData"], plan["isValid"] = end, 1
-        self.async_write_ha_state()
+        # The plan is shared with the switch entity; update all listeners.
+        self.coordinator.async_update_listeners()
 
 
 class Mazda6eChargeTime(Mazda6eControlEntity, TimeEntity):
