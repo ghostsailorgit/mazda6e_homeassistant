@@ -78,6 +78,9 @@ Under *Configure* you can set the polling interval (default: 5 minutes).
 | Open/closed | Lock, doors (overall + individual), trunk, hood, windows (overall + individual), window opening per window in % (disabled by default) |
 | Other | Odometer, interior temperature, climate control on, vehicle state (driving/parked), ignition (off/accessory/on, diagnostic), tire pressure, online status, time of last update |
 
+*Vehicle state* and *ignition* can show `driving` / on while the car is parked and a remote
+pre-conditioning run is active (the high-voltage system is awake); they return to `parked` / off afterwards.
+
 *Charging cable* is on for an AC cable and a DC fast charger alike; *DC charging connector*
 is only on at a DC charger — useful to tell the home wallbox from a public fast charger.
 

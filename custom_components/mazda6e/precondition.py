@@ -58,6 +58,18 @@ EVENT_PRECONDITIONING = f"{DOMAIN}_preconditioning"
 
 LEAD_MIN, LEAD_MAX = 5, 30
 
+# The car refuses a battery preheat plan with less than 20 minutes lead time;
+# aim a little above it to cover command latency and clock skew.
+BATTERY_MIN_LEAD = 22
+
+# Remote commands are paced: the HVAC controller needs a moment to wake after
+# ``climate`` and answers "Controller Is Not Responding" to commands that
+# follow too closely. Transient errors are retried with a short backoff.
+PACE_AFTER_CLIMATE = 3.0
+PACE_BETWEEN = 1.5
+RETRY_BACKOFF = (3.0, 5.0)
+TRANSIENT_ERRORS = ("not responding", "try again later")
+
 # How often the forecast for the next departure is fetched again, and how far
 # the closest forecast hour may lie from the departure to still count.
 FORECAST_REFRESH = timedelta(minutes=30)
@@ -458,6 +470,7 @@ class Preconditioner:
                 _LOGGER.warning("Could not move battery preheating to %s: %s", departure, err)
                 return
             plan["endData"], plan["isValid"] = end, 1
+            self.coordinator.async_update_listeners()
 
         self.hass.async_create_background_task(sync(), f"{DOMAIN} battery preheat sync")
 
@@ -524,6 +537,7 @@ class Preconditioner:
         profile = {**self.settings, **{k: v for k, v in overrides.items() if v is not None}}
         duration = int(profile.get("duration") or profile["lead"])
         duration = max(LEAD_MIN, min(LEAD_MAX, duration))
+        explicit_departure = departure is not None
         departure = departure or dt_util.now() + timedelta(minutes=duration)
         temperature = min(CLIMATE_MAX_TEMP, max(CLIMATE_MIN_TEMP, float(profile["temperature"])))
         client = self.coordinator.client
@@ -540,8 +554,20 @@ class Preconditioner:
             steps.append(("defrost", lambda: client.set_defrost(vid, True)))
         battery_plan = self._battery_plan()
         if profile["battery"] and battery_plan is not None:
-            end = departure.strftime("%Y%m%d%H%M%S")
-            steps.append(("battery", lambda: client.set_battery_preheat(vid, battery_plan, end)))
+            fixed_departure = departure if explicit_departure else None
+
+            def battery_end() -> str:
+                # Computed right before sending, so the lead time still holds
+                # after the earlier steps and the command's latency.
+                if fixed_departure is not None:
+                    return fixed_departure.strftime("%Y%m%d%H%M%S")
+                lead = timedelta(minutes=max(duration, BATTERY_MIN_LEAD))
+                end = dt_util.now() + lead
+                if end.second or end.microsecond:
+                    end = end.replace(second=0, microsecond=0) + timedelta(minutes=1)
+                return end.strftime("%Y%m%d%H%M%S")
+
+            steps.append(("battery", lambda: client.set_battery_preheat(vid, battery_plan, battery_end())))
 
         failed = await self._async_run(steps)
         self._record("started", source, departure, failed, plan=plan, frost=frost)
@@ -555,15 +581,17 @@ class Preconditioner:
         data = (self.coordinator.data or {}).get(vid)
         status = data.status if data else None
         temperature = (status.target_temperature if status else None) or 21.0
-        steps: list[tuple[str, Callable[[], Any]]] = [
-            ("climate", lambda: client.set_climate(vid, False, temperature)),
-        ]
+        steps: list[tuple[str, Callable[[], Any]]] = []
+        # Defrost first, and only if the car reports it on: switching climate
+        # off also ends defrost in the HVAC controller, which then rejects a
+        # separate "defrost off".
+        if status and status.defrost_on:
+            steps.append(("defrost", lambda: client.set_defrost(vid, False)))
         if self.settings["seat_heat"] or (status and status.seat_heat_driver):
             steps.append(("seat_heat", lambda: client.set_seat(vid, "heat", "driver", 0)))
         if self.settings["steering_wheel"] or (status and status.steering_wheel_heat_on):
             steps.append(("steering_wheel", lambda: client.set_steering_wheel_heat(vid, False)))
-        if self.settings["defrost"] or (status and status.defrost_on):
-            steps.append(("defrost", lambda: client.set_defrost(vid, False)))
+        steps.append(("climate", lambda: client.set_climate(vid, False, temperature)))
         failed = await self._async_run(steps)
         self._record("stopped", source, None, failed)
         await self.coordinator.async_request_refresh()
@@ -576,13 +604,31 @@ class Preconditioner:
     async def _async_run(self, steps: list[tuple[str, Callable[[], Any]]]) -> list[str]:
         failed = []
         async with self._running:
+            previous: str | None = None
             for name, run in steps:
-                try:
-                    await run()
-                except (MazdaError, ValueError) as err:
-                    _LOGGER.warning("Pre-conditioning step %s failed: %s", name, err)
+                if previous is not None:
+                    await asyncio.sleep(PACE_AFTER_CLIMATE if previous == "climate" else PACE_BETWEEN)
+                previous = name
+                if not await self._async_run_step(name, run):
                     failed.append(name)
         return failed
+
+    @staticmethod
+    async def _async_run_step(name: str, run: Callable[[], Any]) -> bool:
+        """Run one step, retrying transient car errors; True on success."""
+        for attempt in range(len(RETRY_BACKOFF) + 1):
+            try:
+                await run()
+            except (MazdaError, ValueError) as err:
+                transient = any(text in str(err).lower() for text in TRANSIENT_ERRORS)
+                if not transient or attempt >= len(RETRY_BACKOFF):
+                    _LOGGER.warning("Pre-conditioning step %s failed: %s", name, err)
+                    return False
+                _LOGGER.debug("Pre-conditioning step %s: %s, retrying", name, err)
+                await asyncio.sleep(RETRY_BACKOFF[attempt])
+            else:
+                return True
+        return False
 
     @callback
     def _record(

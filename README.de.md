@@ -79,6 +79,8 @@ einstellen.
 | Offen/Zu | Verriegelung, Türen (gesamt + einzeln), Kofferraum, Motorhaube, Fenster (gesamt + einzeln), Fensteröffnung je Fenster in % (standardmäßig deaktiviert) |
 | Sonstiges | Kilometerstand, Innentemperatur, Klimaanlage an, Fahrzeugzustand (fährt/geparkt), Zündung (Aus/Zubehör/An, Diagnose), Reifendruck, Online-Status, Zeitpunkt der letzten Meldung |
 
+*Fahrzeugstatus* und *Zündung* können bei geparktem Auto während einer aktiven Fern-Vorklimatisierung `driving` / an zeigen (Hochvoltsystem ist wach) und springen danach auf `parked` / aus zurück.
+
 *Ladekabel* ist bei AC-Kabel und DC-Schnelllader gleichermaßen an; *DC-Ladestecker* nur am
 DC-Lader – so lässt sich die Wallbox zu Hause von einem öffentlichen Schnelllader unterscheiden.
 
