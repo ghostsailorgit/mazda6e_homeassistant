@@ -232,6 +232,7 @@ weather source it never runs. Example: "Work" with frost protection at 3 °C —
 - *Pre-conditioning lead time* (5–30 min) — how long before departure it starts;
   climate control runs for exactly that long
 - *Pre-conditioning: seat heating* (driver's seat, off/1–3)
+- *Pre-conditioning: passenger seat heating* (off/1–3)
 - *Pre-conditioning: steering wheel heating*, *…: defrost*
 - *Pre-conditioning: battery preheating* — always sets the car's own battery preheat
   plan to the next planned departure (the battery needs more lead time, which the
@@ -266,7 +267,7 @@ skipped departure — or all departure plans — off and on again.
 
 | Service | Purpose |
 | --- | --- |
-| `mazda6e.start_preconditioning` | pre-condition now; optional `temperature`, `duration`, `seat_heat` (0–3), `steering_wheel`, `defrost`, `battery` — empty fields use the profile |
+| `mazda6e.start_preconditioning` | pre-condition now; optional `temperature`, `duration`, `seat_heat` (driver, 0–3), `seat_heat_passenger` (0–3), `steering_wheel`, `defrost`, `battery` — empty fields use the profile |
 | `mazda6e.stop_preconditioning` | turns off climate, seat/steering wheel heating, and defrost |
 | `mazda6e.skip_next_departure` | skip the next departure of the departure plans |
 | `mazda6e.send_raw_command` | diagnostics, admins only: sends any signed remote command (`control`, e.g. `windows`, and `params`) and returns the car's answer — for finding out parameters the app uses. The car really executes it |
@@ -297,6 +298,7 @@ automation:
           temperature: 22
           duration: 20
           seat_heat: 2
+          seat_heat_passenger: 1
           steering_wheel: true
           defrost: true
 ```

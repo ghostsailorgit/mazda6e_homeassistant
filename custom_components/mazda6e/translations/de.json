@@ -455,7 +455,16 @@
         }
       },
       "precondition_seat_heat": {
-        "name": "Vorklimatisierung: Sitzheizung",
+        "name": "Vorklimatisierung: Sitzheizung Fahrer",
+        "state": {
+          "off": "Aus",
+          "1": "Stufe 1",
+          "2": "Stufe 2",
+          "3": "Stufe 3"
+        }
+      },
+      "precondition_seat_heat_passenger": {
+        "name": "Vorklimatisierung: Sitzheizung Beifahrer",
         "state": {
           "off": "Aus",
           "1": "Stufe 1",
