@@ -188,6 +188,7 @@ class Preconditioner:
         self.last_run: dict[str, Any] | None = None
         self._running = asyncio.Lock()
         self._scheduled: tuple[datetime, DeparturePlan] | None = None
+        self._battery_started = False  # a start of ours set the car's battery plan
         self._unsub_forecast: CALLBACK_TYPE | None = None
         self._unsub_weather: CALLBACK_TYPE | None = None
         self._weather_tracked: str | None = None
@@ -570,6 +571,8 @@ class Preconditioner:
             steps.append(("battery", lambda: client.set_battery_preheat(vid, battery_plan, battery_end())))
 
         failed = await self._async_run(steps)
+        if profile["battery"] and battery_plan is not None and "battery" not in failed:
+            self._battery_started = True
         self._record("started", source, departure, failed, plan=plan, frost=frost)
         await self.coordinator.async_request_refresh()
         return failed
@@ -592,7 +595,19 @@ class Preconditioner:
         if self.settings["steering_wheel"] or (status and status.steering_wheel_heat_on):
             steps.append(("steering_wheel", lambda: client.set_steering_wheel_heat(vid, False)))
         steps.append(("climate", lambda: client.set_climate(vid, False, temperature)))
+        # The car's battery plan stays on after a stop. Put it back on the next
+        # planned departure, or switch it off if none needs it. Only when we set
+        # it (a plan the user made in the car's app stays untouched).
+        battery_plan = self._battery_plan()
+        if battery_plan is not None and battery_plan.get("isValid") == 1 and (
+            self._battery_started or self.settings["battery"]
+        ):
+            departure = self._scheduled[0] if self._scheduled and self.settings["battery"] else None
+            end = departure.strftime("%Y%m%d%H%M%S") if departure else None
+            steps.append(("battery", lambda: client.set_battery_preheat(vid, battery_plan, end)))
         failed = await self._async_run(steps)
+        if "battery" not in failed:
+            self._battery_started = False
         self._record("stopped", source, None, failed)
         await self.coordinator.async_request_refresh()
         return failed

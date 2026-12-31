@@ -635,3 +635,43 @@ async def test_stop_sends_defrost_only_when_on_and_before_climate(hass: HomeAssi
     client["set_climate"].side_effect = lambda *a: order.append("climate")
     await hass.services.async_call(DOMAIN, "stop_preconditioning", {}, blocking=True)
     assert order == ["climate"]  # car reports defrost off: no separate command
+
+
+def _valid_plan():
+    return patch(
+        f"{CLIENT}.get_battery_preheat_plan",
+        AsyncMock(side_effect=lambda _v: {**PLAN, "isValid": 1, "endData": "20261005070000"}),
+    )
+
+
+async def test_stop_switches_battery_plan_off_after_manual_start(hass: HomeAssistant, client) -> None:
+    with _valid_plan():
+        entry = await _setup(hass)
+        device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
+        await hass.services.async_call(
+            DOMAIN, "start_preconditioning", {"device_id": device.id, "battery": True}, blocking=True
+        )
+        client["set_battery_preheat"].reset_mock()
+        await hass.services.async_call(DOMAIN, "stop_preconditioning", {}, blocking=True)
+    vid, plan, end = client["set_battery_preheat"].await_args.args
+    assert (vid, plan["planId"], end) == ("42", 7, None)
+
+
+async def test_stop_leaves_a_battery_plan_we_did_not_set(hass: HomeAssistant, client) -> None:
+    with _valid_plan():
+        await _setup(hass)
+        await hass.services.async_call(DOMAIN, "stop_preconditioning", {}, blocking=True)
+    client["set_battery_preheat"].assert_not_awaited()
+
+
+async def test_stop_puts_battery_plan_back_on_next_departure(hass: HomeAssistant, client, freezer) -> None:
+    freezer.move_to(_local(2026, 10, 5, 6, 0))
+    with _valid_plan():
+        await _setup(hass, _plan("work", "Work", "07:30", WEEKDAYS_MON_FRI))
+        await _call(hass, "switch", "turn_on", MASTER)
+        await _call(hass, "switch", "turn_on", "switch.mazda_6e_pre_conditioning_battery_preheating")
+        await hass.async_block_till_done()
+        client["set_battery_preheat"].reset_mock()
+        await hass.services.async_call(DOMAIN, "stop_preconditioning", {}, blocking=True)
+    vid, plan, end = client["set_battery_preheat"].await_args.args
+    assert (vid, plan["planId"], end) == ("42", 7, "20261005073000")
