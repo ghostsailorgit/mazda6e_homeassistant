@@ -198,7 +198,20 @@ async def test_schedule_runs_each_plan_with_its_temperature(hass: HomeAssistant,
         _plan("home", "Home", "17:00", ["mon"], temperature=19.0),
     )
     events = async_capture_events(hass, EVENT_PRECONDITIONING)
-    await _call(hass, "select", "select_option", "select.mazda_6e_pre_conditioning_seat_heating", option="2")
+    await _call(
+        hass,
+        "select",
+        "select_option",
+        "select.mazda_6e_pre_conditioning_driver_seat_heating",
+        option="2",
+    )
+    await _call(
+        hass,
+        "select",
+        "select_option",
+        "select.mazda_6e_pre_conditioning_passenger_seat_heating",
+        option="3",
+    )
     await _call(hass, "switch", "turn_on", "switch.mazda_6e_pre_conditioning_steering_wheel_heating")
     await _call(hass, "switch", "turn_on", MASTER)
 
@@ -207,7 +220,10 @@ async def test_schedule_runs_each_plan_with_its_temperature(hass: HomeAssistant,
     await hass.async_block_till_done()
 
     client["set_climate"].assert_awaited_once_with("42", True, 22.5, run_time=15)
-    client["set_seat"].assert_awaited_once_with("42", "heat", "driver", 2)
+    assert [c.args for c in client["set_seat"].await_args_list] == [
+        ("42", "heat", "driver", 2),
+        ("42", "heat", "passenger", 3),
+    ]
     client["set_steering_wheel_heat"].assert_awaited_once_with("42", True)
     client["set_defrost"].assert_not_awaited()
     assert events[-1].data["action"] == "started"
@@ -359,13 +375,20 @@ async def test_service_start_with_overrides(hass: HomeAssistant, client) -> None
     response = await hass.services.async_call(
         DOMAIN,
         "start_preconditioning",
-        {"device_id": device.id, "temperature": 19, "duration": 20, "defrost": True, "seat_heat": 0},
+        {
+            "device_id": device.id,
+            "temperature": 19,
+            "duration": 20,
+            "defrost": True,
+            "seat_heat": 0,
+            "seat_heat_passenger": 2,
+        },
         blocking=True,
         return_response=True,
     )
     assert response == {"failed": ["defrost"]}
     client["set_climate"].assert_awaited_once_with("42", True, 19.0, run_time=20)
-    client["set_seat"].assert_not_awaited()
+    client["set_seat"].assert_awaited_once_with("42", "heat", "passenger", 2)
     assert events[0].data["source"] == "service"
     assert events[0].data["plan"] is None
 

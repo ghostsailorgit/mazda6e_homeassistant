@@ -86,6 +86,7 @@ DEFAULTS: dict[str, Any] = {
     "lead": 15,
     "temperature": 21.0,
     "seat_heat": 0,
+    "seat_heat_passenger": 0,
     "steering_wheel": False,
     "defrost": False,
     "battery": False,
@@ -549,6 +550,18 @@ class Preconditioner:
         ]
         if int(profile["seat_heat"]):
             steps.append(("seat_heat", lambda: client.set_seat(vid, "heat", "driver", int(profile["seat_heat"]))))
+        if int(profile["seat_heat_passenger"]):
+            steps.append(
+                (
+                    "seat_heat_passenger",
+                    lambda: client.set_seat(
+                        vid,
+                        "heat",
+                        "passenger",
+                        int(profile["seat_heat_passenger"]),
+                    ),
+                )
+            )
         if profile["steering_wheel"]:
             steps.append(("steering_wheel", lambda: client.set_steering_wheel_heat(vid, True)))
         if profile["defrost"]:
@@ -592,6 +605,10 @@ class Preconditioner:
             steps.append(("defrost", lambda: client.set_defrost(vid, False)))
         if self.settings["seat_heat"] or (status and status.seat_heat_driver):
             steps.append(("seat_heat", lambda: client.set_seat(vid, "heat", "driver", 0)))
+        if self.settings["seat_heat_passenger"] or (status and status.seat_heat_passenger):
+            steps.append(
+                ("seat_heat_passenger", lambda: client.set_seat(vid, "heat", "passenger", 0))
+            )
         if self.settings["steering_wheel"] or (status and status.steering_wheel_heat_on):
             steps.append(("steering_wheel", lambda: client.set_steering_wheel_heat(vid, False)))
         steps.append(("climate", lambda: client.set_climate(vid, False, temperature)))

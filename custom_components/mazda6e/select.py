@@ -34,6 +34,11 @@ class Mazda6eSeatDescription(SelectEntityDescription):
     function: str  # function-config code
 
 
+@dataclass(frozen=True, kw_only=True)
+class Mazda6ePlanSeatHeatDescription(SelectEntityDescription):
+    setting: str
+
+
 SEATS: tuple[Mazda6eSeatDescription, ...] = (
     Mazda6eSeatDescription(
         key="seat_heat_driver",
@@ -79,6 +84,7 @@ SEATS: tuple[Mazda6eSeatDescription, ...] = (
 
 SEAT_FUNCTIONS = frozenset(description.function for description in SEATS)
 SEAT_HEAT_DRIVER = SEATS[0]
+SEAT_HEAT_PASSENGER = SEATS[1]
 
 
 def seat_supported(data: VehicleData, description: Mazda6eSeatDescription) -> bool:
@@ -96,12 +102,22 @@ def seat_supported(data: VehicleData, description: Mazda6eSeatDescription) -> bo
     return getattr(data.status, description.field) is not None
 
 
-PLAN_SEAT_HEAT = SelectEntityDescription(
+PLAN_SEAT_HEAT = Mazda6ePlanSeatHeatDescription(
     key="precondition_seat_heat",
     translation_key="precondition_seat_heat",
     icon="mdi:car-seat-heater",
     options=LEVELS,
     entity_category=EntityCategory.CONFIG,
+    setting="seat_heat",
+)
+
+PLAN_SEAT_HEAT_PASSENGER = Mazda6ePlanSeatHeatDescription(
+    key="precondition_seat_heat_passenger",
+    translation_key="precondition_seat_heat_passenger",
+    icon="mdi:car-seat-heater",
+    options=LEVELS,
+    entity_category=EntityCategory.CONFIG,
+    setting="seat_heat_passenger",
 )
 
 PLAN_WEATHER_ENTITY = SelectEntityDescription(
@@ -129,11 +145,14 @@ async def async_setup_entry(
     async_add_entities(
         plan_entities(
             entry,
-            lambda vid, p: (
-                [Mazda6ePlanSeatHeat(coordinator, vid, PLAN_SEAT_HEAT, p)]
-                if seat_supported(coordinator.data[vid], SEAT_HEAT_DRIVER)
-                else []
-            ),
+            lambda vid, p: [
+                Mazda6ePlanSeatHeat(coordinator, vid, description, p)
+                for description, seat in (
+                    (PLAN_SEAT_HEAT, SEAT_HEAT_DRIVER),
+                    (PLAN_SEAT_HEAT_PASSENGER, SEAT_HEAT_PASSENGER),
+                )
+                if seat_supported(coordinator.data[vid], seat)
+            ],
         )
     )
     async_add_entities(
@@ -161,12 +180,16 @@ class Mazda6eSeatSelect(Mazda6eControlEntity, SelectEntity):
 
 
 class Mazda6ePlanSeatHeat(Mazda6ePlanEntity, SelectEntity):
+    entity_description: Mazda6ePlanSeatHeatDescription
+
     @property
     def current_option(self) -> str | None:
-        return _option(self.preconditioner.settings["seat_heat"])
+        return _option(self.preconditioner.settings[self.entity_description.setting])
 
     async def async_select_option(self, option: str) -> None:
-        await self.preconditioner.async_update(seat_heat=_level(option))
+        await self.preconditioner.async_update(
+            **{self.entity_description.setting: _level(option)}
+        )
 
 
 class Mazda6ePlanWeatherEntity(Mazda6ePlanEntity, SelectEntity):

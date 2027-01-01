@@ -158,7 +158,7 @@ async def test_seat_heating_from_status_without_seat_codes(hass: HomeAssistant, 
     await _setup(hass, functions={"#findCar", "ACSW"})
     assert hass.states.get("select.mazda_6e_seat_heating_driver") is not None
     assert hass.states.get("select.mazda_6e_seat_ventilation_driver") is not None
-    assert hass.states.get("select.mazda_6e_pre_conditioning_seat_heating") is not None
+    assert hass.states.get("select.mazda_6e_pre_conditioning_driver_seat_heating") is not None
     # The status reports nothing for the passenger seat.
     assert hass.states.get("select.mazda_6e_seat_heating_passenger") is None
     assert hass.states.get("select.mazda_6e_seat_ventilation_passenger") is None

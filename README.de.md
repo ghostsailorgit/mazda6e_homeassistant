@@ -235,6 +235,7 @@ Eis kratzen). Ohne Wetterquelle läuft er nie. Beispiel: „Arbeit" mit Frostsch
 - *Vorklimatisierung Vorlaufzeit* (5–30 min) – so lange vor der Abfahrt wird gestartet,
   die Klimatisierung läuft genau so lange
 - *Vorklimatisierung: Sitzheizung* (Fahrersitz, Aus/1–3)
+- *Vorklimatisierung: Sitzheizung Beifahrer* (Aus/1–3)
 - *Vorklimatisierung: Lenkradheizung*, *…: Enteisen*
 - *Vorklimatisierung: Akku vorheizen* – setzt den Akku-Vorheizplan des Autos immer auf die
   nächste geplante Abfahrt (der Akku braucht mehr Vorlauf, das regelt das Auto selbst)
@@ -269,7 +270,7 @@ wieder einschaltest.
 
 | Service | Zweck |
 | --- | --- |
-| `mazda6e.start_preconditioning` | jetzt vorklimatisieren; optional `temperature`, `duration`, `seat_heat` (0–3), `steering_wheel`, `defrost`, `battery` – leere Felder nehmen das Profil |
+| `mazda6e.start_preconditioning` | jetzt vorklimatisieren; optional `temperature`, `duration`, `seat_heat` (Fahrer, 0–3), `seat_heat_passenger` (0–3), `steering_wheel`, `defrost`, `battery` – leere Felder nehmen das Profil |
 | `mazda6e.stop_preconditioning` | Klima, Sitz-/Lenkradheizung und Enteisen aus |
 | `mazda6e.skip_next_departure` | nächste Abfahrt der Abfahrtspläne auslassen |
 | `mazda6e.send_raw_command` | Diagnose, nur für Admins: sendet einen beliebigen signierten Fernbefehl (`control`, z. B. `windows`, und `params`) und liefert die Antwort des Autos – um Parameter der App herauszufinden. Das Auto führt ihn wirklich aus |
@@ -300,6 +301,7 @@ automation:
           temperature: 22
           duration: 20
           seat_heat: 2
+          seat_heat_passenger: 1
           steering_wheel: true
           defrost: true
 ```

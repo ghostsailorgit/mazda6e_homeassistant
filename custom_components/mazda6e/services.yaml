@@ -24,6 +24,11 @@ start_preconditioning:
         number:
           min: 0
           max: 3
+    seat_heat_passenger:
+      selector:
+        number:
+          min: 0
+          max: 3
     steering_wheel:
       selector:
         boolean:

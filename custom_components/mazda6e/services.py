@@ -29,6 +29,7 @@ PREHEAT_MIN_LEAD = timedelta(minutes=20)
 
 ATTR_DURATION = "duration"
 ATTR_SEAT_HEAT = "seat_heat"
+ATTR_SEAT_HEAT_PASSENGER = "seat_heat_passenger"
 ATTR_STEERING_WHEEL = "steering_wheel"
 ATTR_DEFROST = "defrost"
 ATTR_BATTERY = "battery"
@@ -43,6 +44,7 @@ START_SCHEMA = vol.Schema(
         ),
         vol.Optional(ATTR_DURATION): vol.All(vol.Coerce(int), vol.Range(min=LEAD_MIN, max=LEAD_MAX)),
         vol.Optional(ATTR_SEAT_HEAT): vol.All(vol.Coerce(int), vol.Range(min=0, max=3)),
+        vol.Optional(ATTR_SEAT_HEAT_PASSENGER): vol.All(vol.Coerce(int), vol.Range(min=0, max=3)),
         vol.Optional(ATTR_STEERING_WHEEL): cv.boolean,
         vol.Optional(ATTR_DEFROST): cv.boolean,
         vol.Optional(ATTR_BATTERY): cv.boolean,
@@ -105,6 +107,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             temperature=call.data.get(ATTR_TEMPERATURE),
             duration=call.data.get(ATTR_DURATION),
             seat_heat=call.data.get(ATTR_SEAT_HEAT),
+            seat_heat_passenger=call.data.get(ATTR_SEAT_HEAT_PASSENGER),
             steering_wheel=call.data.get(ATTR_STEERING_WHEEL),
             defrost=call.data.get(ATTR_DEFROST),
             battery=call.data.get(ATTR_BATTERY),
