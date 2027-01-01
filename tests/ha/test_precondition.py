@@ -198,7 +198,13 @@ async def test_schedule_runs_each_plan_with_its_temperature(hass: HomeAssistant,
         _plan("home", "Home", "17:00", ["mon"], temperature=19.0),
     )
     events = async_capture_events(hass, EVENT_PRECONDITIONING)
-    await _call(hass, "select", "select_option", "select.mazda_6e_pre_conditioning_seat_heating", option="2")
+    await _call(
+        hass,
+        "select",
+        "select_option",
+        "select.mazda_6e_pre_conditioning_driver_seat_heating",
+        option="2",
+    )
     await _call(
         hass,
         "select",
